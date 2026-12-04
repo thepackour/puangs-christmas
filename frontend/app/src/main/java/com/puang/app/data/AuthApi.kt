@@ -11,6 +11,9 @@ import retrofit2.http.POST
 interface AuthApi {
     @POST("api/auth/login")
     suspend fun login(@Body body: LoginRequest): Response<ApiResponse<TokenResponse>>
+
+    @POST("api/users")
+    suspend fun signUp(@Body body: SignUpRequest): Response<ApiResponse<CreateUserResponse>>
 }
 
 object ApiClient {
