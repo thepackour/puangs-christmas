@@ -29,3 +29,19 @@ data class TokenResponse(
     val refreshToken: String,
     val expiresIn: Long,
 )
+
+/** Body of POST /api/users. Server rules: valid email, password 8-64 chars, nickname up to 30 chars. */
+@Serializable
+data class SignUpRequest(
+    val email: String,
+    val password: String,
+    val nickname: String,
+)
+
+/** Result of POST /api/users. */
+@Serializable
+data class CreateUserResponse(
+    val userId: Long,
+    val email: String,
+    val nickname: String,
+)
