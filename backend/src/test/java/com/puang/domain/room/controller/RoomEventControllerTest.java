@@ -109,6 +109,25 @@ class RoomEventControllerTest {
     }
 
     @Test
+    void non_member_gets_403_with_sse_only_accept_header() throws Exception {
+        // The app (okhttp-sse) sends only "Accept: text/event-stream".
+        mockMvc.perform(get("/api/rooms/{code}/events", room.getCode())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(STRANGER_ID))
+                        .accept(MediaType.TEXT_EVENT_STREAM))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ROOM403"));
+    }
+
+    @Test
+    void unknown_room_gets_404_with_sse_only_accept_header() throws Exception {
+        mockMvc.perform(get("/api/rooms/{code}/events", "NOPE00")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(MEMBER_ID))
+                        .accept(MediaType.TEXT_EVENT_STREAM))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ROOM404"));
+    }
+
+    @Test
     void non_member_gets_403() throws Exception {
         mockMvc.perform(get("/api/rooms/{code}/events", room.getCode())
                         .header(HttpHeaders.AUTHORIZATION, bearer(STRANGER_ID))
