@@ -11,7 +11,7 @@ import lombok.Getter;
 @Getter
 public class GameRoom {
 
-    public static final int MAP_SIZE = 32;
+    public static final int MAP_SIZE = 16;
 
     private final String code;
     private final byte[][] map;
@@ -51,7 +51,7 @@ public class GameRoom {
     ) {}
 
     /**
-     * In-memory movable block state (e.g., color blocks on the 32x32 map).
+     * In-memory movable block state (e.g., color blocks on the 16x16 map).
      */
     public record MovableBlock(
             int x,

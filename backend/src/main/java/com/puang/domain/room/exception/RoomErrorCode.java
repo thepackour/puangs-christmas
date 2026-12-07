@@ -9,7 +9,7 @@ import org.springframework.http.HttpStatus;
 @RequiredArgsConstructor
 public enum RoomErrorCode implements BaseErrorCode {
 
-    ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "ROOM404", "Game room not found."),
+    ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "ROOM404", "Game room not found.");
     
     private final HttpStatus httpStatus;
     private final String code;

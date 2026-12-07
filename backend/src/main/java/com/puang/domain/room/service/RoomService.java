@@ -46,7 +46,7 @@ public class RoomService {
     }
 
     /**
-     * Overload if a room is created with a blank 32x32 map.
+     * Overload if a room is created with a blank 16x16 map.
      */
     public GameRoom createRoom() {
         return createRoom(new byte[GameRoom.MAP_SIZE][GameRoom.MAP_SIZE]);
