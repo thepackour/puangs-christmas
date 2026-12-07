@@ -100,3 +100,31 @@ Payload classes are in `domain/room/dto/event`.
   The response sets `X-Accel-Buffering: no`, so nginx forwards events immediately without config changes.
 - 미정: 시간 내 미이동 처리, 같은 라운드 동시 골인 시 승자. 그래서 `GAME_ENDED`는 승자 목록으로 둠.  
   Undecided: what happens to players who do not move in time, and who wins when several reach the goal in the same round. That is why `GAME_ENDED` carries a list of winners.
+
+## 앱에서 받기 / Receiving in the app
+
+`frontend/app/src/main/java/com/puang/app/data/realtime/`
+
+| 파일 / File | 역할 / Role |
+|---|---|
+| `RoomEventsClient` | okhttp-sse로 연결, 끊기면 1·2·4·8·10초 간격으로 재연결, 401/403/404면 중단 / Connects with okhttp-sse, retries after 1, 2, 4, 8, 10 s, stops on 401/403/404 |
+| `GameEvents` | 이벤트 JSON 모델과 파싱 / Event JSON models and parsing |
+| `RoomState` | 이벤트를 차례로 적용한 방 상태(화면이 그대로 그리면 됨) / Room state built from events, ready for the screen |
+
+```kotlin
+val client = RoomEventsClient()
+var state = RoomState()
+
+client.connect(roomCode) { tokenStore.accessToken }.collect { update ->
+    when (update) {
+        is RoomStreamUpdate.Event -> state = state.reduce(update.event)
+        is RoomStreamUpdate.Rejected -> { /* leave the room or log in again */ }
+        RoomStreamUpdate.Connected, is RoomStreamUpdate.Reconnecting -> Unit
+    }
+}
+```
+
+- 화면을 벗어나면 collect를 취소하면 연결이 닫힘(viewModelScope 등에서 collect).  
+  Cancelling the collector closes the connection (collect in viewModelScope or similar).
+- SNAPSHOT에는 아직 라운드 진행 단계·마감 시각이 없음. 라운드 중 재연결하면 다음 ROUND_STARTED까지 `phase`가 정확하지 않을 수 있음.  
+  SNAPSHOT does not carry the round phase or deadlines yet, so after reconnecting mid-round `phase` may be off until the next ROUND_STARTED.
