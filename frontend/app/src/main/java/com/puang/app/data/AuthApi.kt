@@ -28,4 +28,5 @@ object ApiClient {
         .build()
 
     val authApi: AuthApi = retrofit.create(AuthApi::class.java)
+    val roomApi: RoomApi = retrofit.create(RoomApi::class.java)
 }

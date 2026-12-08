@@ -1,5 +1,6 @@
 package com.puang.app.data.realtime
 
+import com.puang.app.data.RoomSettings
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -31,19 +32,39 @@ data class RoomSnapshot(
     val map: List<List<Int>>,
     val players: List<PlayerState>,
     val movableBlocks: List<BlockState>,
+    /** WAITING, PLAYING or ENDED */
+    val status: String = "WAITING",
+    val hostId: Long? = null,
+    val settings: RoomSettings = RoomSettings(),
 ) {
     @Serializable
-    data class PlayerState(val userId: Long, val x: Int, val y: Int)
+    data class PlayerState(
+        val userId: Long,
+        val x: Int,
+        val y: Int,
+        val nickname: String? = null,
+        val colorIndex: Int = 0,
+        val ready: Boolean = false,
+    )
 
     @Serializable
     data class BlockState(val id: Int, val x: Int, val y: Int)
 }
 
 @Serializable
-data class PlayerJoined(val userId: Long, val position: Position)
+data class PlayerJoined(
+    val userId: Long,
+    val position: Position,
+    val nickname: String? = null,
+    val colorIndex: Int = 0,
+)
+
+/** [hostId] is the host after this player left (it changes when the host leaves). */
+@Serializable
+data class PlayerLeft(val userId: Long, val hostId: Long? = null)
 
 @Serializable
-data class PlayerLeft(val userId: Long)
+data class PlayerReady(val userId: Long, val ready: Boolean)
 
 @Serializable
 data class GameStarted(val state: RoomSnapshot)
@@ -81,6 +102,8 @@ data class GameEvent(
         data class Snapshot(val state: RoomSnapshot) : Payload
         data class Joined(val data: PlayerJoined) : Payload
         data class Left(val data: PlayerLeft) : Payload
+        data class Ready(val data: PlayerReady) : Payload
+        data class SettingsChanged(val data: RoomSettings) : Payload
         data class Started(val data: GameStarted) : Payload
         data class RoundStart(val data: RoundStarted) : Payload
         data class Moved(val data: PlayerMoved) : Payload
@@ -101,6 +124,8 @@ data class GameEvent(
                 "SNAPSHOT" -> Payload.Snapshot(json.decodeFromJsonElement(p))
                 "PLAYER_JOINED" -> Payload.Joined(json.decodeFromJsonElement(p))
                 "PLAYER_LEFT" -> Payload.Left(json.decodeFromJsonElement(p))
+                "PLAYER_READY" -> Payload.Ready(json.decodeFromJsonElement(p))
+                "ROOM_SETTINGS_CHANGED" -> Payload.SettingsChanged(json.decodeFromJsonElement(p))
                 "GAME_STARTED" -> Payload.Started(json.decodeFromJsonElement(p))
                 "ROUND_STARTED" -> Payload.RoundStart(json.decodeFromJsonElement(p))
                 "PLAYER_MOVED" -> Payload.Moved(json.decodeFromJsonElement(p))

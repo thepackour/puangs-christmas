@@ -38,6 +38,8 @@ data class RoomState(
             is GameEvent.Payload.Started -> base.withSnapshot(p.data.state).copy(phase = RoomPhase.Thinking)
             is GameEvent.Payload.Joined -> base.copy(players = players + (p.data.userId to p.data.position))
             is GameEvent.Payload.Left -> base.copy(players = players - p.data.userId)
+            // Waiting room only; the waiting room screen keeps its own state for these.
+            is GameEvent.Payload.Ready, is GameEvent.Payload.SettingsChanged -> base
             is GameEvent.Payload.RoundStart -> base.copy(
                 phase = RoomPhase.Thinking,
                 thinkingEndsAt = p.data.thinkingEndsAt,
