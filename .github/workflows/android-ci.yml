@@ -1,0 +1,93 @@
+name: Android CI/CD
+
+# - Pull request to develop/main: build the debug APK and run unit tests.
+# - Push to develop: same, then upload the debug APK as an Actions artifact
+#   and update the "android-dev" pre-release so the team can install the latest build.
+# - Manual run (Actions tab > Android CI/CD > Run workflow): build any branch and upload the APK artifact.
+# No signing key or Play Store upload: only the debug APK (signed with the default debug key).
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/android-ci.yml"
+  push:
+    branches: [develop]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/android-ci.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      # gradle/gradle-daemon-jvm.properties asks for JDK 25, so install it directly
+      # instead of letting Gradle download it on every run.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build debug APK and run unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug testDebugUnitTest --no-daemon
+
+      - name: Upload test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-report
+          path: frontend/app/build/reports/tests/testDebugUnitTest
+
+      - name: Rename APK
+        if: github.event_name != 'pull_request'
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/puangs-christmess-debug-${GITHUB_SHA::7}.apk"
+
+      - name: Upload APK artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: puangs-christmess-debug-apk
+          path: frontend/dist/*.apk
+          retention-days: 14
+
+  # Keeps one pre-release, "android-dev", that always holds the APK of the latest develop push.
+  # Phones can download it from the Releases page without logging in to Actions.
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: puangs-christmess-debug-apk
+          path: dist
+
+      - name: Update android-dev pre-release
+        run: |
+          gh release delete android-dev --cleanup-tag --yes || true
+          gh release create android-dev dist/*.apk \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "Android dev build (${GITHUB_SHA::7})" \
+            --notes "Latest debug APK built from develop at ${GITHUB_SHA}."
