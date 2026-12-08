@@ -11,7 +11,7 @@ import lombok.Getter;
 @Getter
 public class GameRoom {
 
-    public static final int MAP_SIZE = 32;
+    public static final int MAP_SIZE = 16;
 
     private final String code;
     private final byte[][] map;
