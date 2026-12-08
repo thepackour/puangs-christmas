@@ -1,8 +1,10 @@
 package com.puang.domain.player.dto;
 
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 public record MoveRequest(
+        @NotBlank String roomCode,
         @NotNull Long robotId,
         @NotNull Direction direction,
         long seq

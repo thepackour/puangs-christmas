@@ -7,6 +7,13 @@ import com.puang.domain.player.dto.MoveRequest.Direction;
 import com.puang.domain.player.dto.MoveResponse;
 import com.puang.domain.player.entity.Player;
 import com.puang.domain.player.repository.PlayerRepository;
+import com.puang.domain.room.dto.event.PlayerMovedPayload;
+import com.puang.domain.room.dto.event.Position;
+import com.puang.domain.room.model.GameRoom;
+import com.puang.domain.room.service.RoomService;
+import com.puang.global.sse.GameEvent;
+import com.puang.global.sse.GameEventType;
+import com.puang.global.sse.SseHub;
 import com.puang.global.worker.WorldWorker;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -26,7 +33,8 @@ public class PlayerMoveService {
     private final WorldWorker worldWorker;
     private final PlayerRepository playerRepository;
     private final ChunkRepository chunkRepository;
-    private final MoveSseBroadcaster sseBroadcaster;
+    private final RoomService roomService;
+    private final SseHub sseHub;
     private final TransactionTemplate transactionTemplate;
 
     public MoveResponse move(Long userId, MoveRequest request) {
@@ -41,6 +49,8 @@ public class PlayerMoveService {
     }
 
     private MoveResponse executeMove(Long userId, MoveRequest request) {
+        GameRoom room = roomService.getRoom(request.roomCode());
+
         MoveResponse response = transactionTemplate.execute(status -> {
             Player player = playerRepository.findById(request.robotId())
                     .orElseThrow(() -> new IllegalArgumentException("Player not found."));
@@ -104,6 +114,12 @@ public class PlayerMoveService {
             player.moveTo(curX, curY, nextSeq);
             player.useMove();
 
+            // Sync in-memory room player coordinates so future SNAPSHOT events stay accurate
+            Long actorId = (userId != null) ? userId : player.getUserId();
+            if (actorId != null && room.getPlayers().containsKey(actorId)) {
+                room.addPlayer(new GameRoom.RoomPlayer(actorId, curX, curY));
+            }
+
             return new MoveResponse(
                     player.getId(),
                     startX,
@@ -117,7 +133,20 @@ public class PlayerMoveService {
             );
         });
 
-        sseBroadcaster.broadcastMove(response);
+        // Broadcast PLAYER_MOVED via feat/#10's SseHub
+        Long movedUserId = (userId != null) ? userId : response.playerId();
+        PlayerMovedPayload payload = new PlayerMovedPayload(
+                movedUserId,
+                new Position(response.startX(), response.startY()),
+                new Position(response.endX(), response.endY())
+        );
+        sseHub.sendToRoom(GameEvent.of(
+                GameEventType.PLAYER_MOVED,
+                room.getCode(),
+                room.getRound(),
+                payload
+        ));
+
         return response;
     }
 
