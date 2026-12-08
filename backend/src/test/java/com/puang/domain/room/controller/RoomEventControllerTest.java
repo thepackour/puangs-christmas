@@ -46,7 +46,7 @@ class RoomEventControllerTest {
 
     @BeforeEach
     void setUp() {
-        room = roomService.createRoom();
+        room = roomService.getRoom(roomService.createRoom().code());
         room.addPlayer(new GameRoom.RoomPlayer(MEMBER_ID, 0, 0));
         room.addPlayer(new GameRoom.RoomPlayer(OTHER_MEMBER_ID, 15, 0));
     }
