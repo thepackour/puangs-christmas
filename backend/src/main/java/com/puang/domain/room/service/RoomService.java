@@ -1,6 +1,8 @@
 package com.puang.domain.room.service;
 
 
+import com.puang.domain.room.dto.CreateRoomResponse;
+import com.puang.domain.room.dto.RoomResponse;
 import com.puang.domain.room.exception.RoomErrorCode;
 import com.puang.domain.room.model.GameRoom;
 import com.puang.domain.room.repository.RoomRepository;
@@ -20,7 +22,8 @@ public class RoomService {
     private final SecureRandom random = new SecureRandom();
 
     /**
-     * Get a room by its room code.
+     * Get the room object by its room code. For game logic in other services (events, moves) that needs the live room.
+     * Controllers should use {@link #getRoomInfo(String)} instead.
      */
     public GameRoom getRoom(String code) {
         return roomRepository.findByCode(code)
@@ -28,9 +31,16 @@ public class RoomService {
     }
 
     /**
+     * Get a room as a response DTO by its room code.
+     */
+    public RoomResponse getRoomInfo(String code) {
+        return RoomResponse.from(getRoom(code));
+    }
+
+    /**
      * Create a new room with a generated unique room code and initial map data.
      */
-    public GameRoom createRoom(byte[][] map) {
+    public CreateRoomResponse createRoom(byte[][] map) {
         for (int attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt++) {
             String code = generateRoomCode();
             GameRoom room = GameRoom.builder()
@@ -39,7 +49,7 @@ public class RoomService {
                     .build();
 
             if (roomRepository.save(room)) {
-                return room;
+                return new CreateRoomResponse(room.getCode());
             }
         }
         throw new ProjectException(RoomErrorCode.ROOM_CODE_GENERATION_FAILED);
@@ -48,7 +58,7 @@ public class RoomService {
     /**
      * Overload if a room is created with a blank 16x16 map.
      */
-    public GameRoom createRoom() {
+    public CreateRoomResponse createRoom() {
         return createRoom(new byte[GameRoom.MAP_SIZE][GameRoom.MAP_SIZE]);
     }
 

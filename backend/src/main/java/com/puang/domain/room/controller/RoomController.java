@@ -1,5 +1,6 @@
 package com.puang.domain.room.controller;
 
+import com.puang.domain.room.dto.CreateRoomResponse;
 import com.puang.domain.room.dto.RoomResponse;
 import com.puang.domain.room.service.RoomService;
 import com.puang.global.response.ApiResponse;
@@ -25,11 +26,10 @@ public class RoomController {
      * TODO: load a premade map instead of a blank one, and add the creator as a player (join feature).
      */
     @PostMapping
-    public ResponseEntity<ApiResponse<RoomResponse>> createRoom() {
-        RoomResponse room = RoomResponse.from(roomService.createRoom());
+    public ResponseEntity<ApiResponse<CreateRoomResponse>> createRoom() {
         return ResponseEntity
                 .status(GeneralSuccessCode.CREATED.getHttpStatus())
-                .body(ApiResponse.onSuccess(GeneralSuccessCode.CREATED, room));
+                .body(ApiResponse.onSuccess(GeneralSuccessCode.CREATED, roomService.createRoom()));
     }
 
     /**
@@ -37,7 +37,7 @@ public class RoomController {
      */
     @GetMapping("/{code}")
     public ApiResponse<RoomResponse> getRoom(@PathVariable String code) {
-        return ApiResponse.onSuccess(GeneralSuccessCode.OK, RoomResponse.from(roomService.getRoom(code)));
+        return ApiResponse.onSuccess(GeneralSuccessCode.OK, roomService.getRoomInfo(code));
     }
 
     /**
