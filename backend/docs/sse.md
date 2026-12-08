@@ -52,9 +52,11 @@ Positions are `{"x":..,"y":..}` with (0,0) at the top-left.
 
 | type | payload | 언제 / When |
 |---|---|---|
-| `SNAPSHOT` | `map[y][x]`(0~255), `players[{userId,x,y}]`, `movableBlocks[{id,x,y}]` | 연결 직후 / Right after connecting |
-| `PLAYER_JOINED` | `userId`, `position` | 누가 방에 들어옴 / Someone joined |
-| `PLAYER_LEFT` | `userId` | 누가 나감 / Someone left |
+| `SNAPSHOT` | `map[y][x]`(0~255), `players[{userId,x,y,nickname,colorIndex,ready}]`, `movableBlocks[{id,x,y}]`, `status`, `hostId`, `settings{maxPlayers,roundTimeSeconds}` | 연결 직후 / Right after connecting |
+| `PLAYER_JOINED` | `userId`, `position`, `nickname`, `colorIndex`(0~3, 스폰 모서리와 같음 / same as spawn corner) | 누가 방에 들어옴 / Someone joined |
+| `PLAYER_LEFT` | `userId`, `hostId`(나간 뒤 방장 / host after the leave) | 누가 나감 / Someone left |
+| `PLAYER_READY` | `userId`, `ready` | 대기실에서 준비·취소 / Ready or cancel in the waiting room |
+| `ROOM_SETTINGS_CHANGED` | `maxPlayers`, `roundTimeSeconds` | 방장이 설정 변경 / The host changed settings |
 | `GAME_STARTED` | `state` (SNAPSHOT payload와 같음 / same as SNAPSHOT payload) | 게임 시작 / Game started |
 | `ROUND_STARTED` | `thinkingEndsAt`, `moveDeadline` (epoch ms) | 라운드 시작. 생각 시간 끝 이후 이동 가능 / Round start; moves allowed after thinking time |
 | `PLAYER_MOVED` | `userId`, `from`, `to` | 플레이어 이동 / A player moved |
