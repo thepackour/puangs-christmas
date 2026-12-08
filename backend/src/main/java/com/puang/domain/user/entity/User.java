@@ -27,14 +27,15 @@ public class User extends BaseEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    // 게스트 로그인은 이메일/비밀번호 없이 가입하므로 nullable
-    @Column(unique = true)
+    // Login id. Unique (indexed) because every login looks the user up by it.
+    @Column(nullable = false, unique = true)
     private String email;
 
     @Column(nullable = false, length = 30)
     private String nickname;
 
-    // 암호화된 값만 저장
+    // BCrypt hash only, never the raw password
+    @Column(nullable = false)
     private String password;
 
     @ManyToOne(fetch = FetchType.LAZY)
@@ -51,6 +52,15 @@ public class User extends BaseEntity {
         this.password = password;
         this.guild = guild;
         this.allowNotification = allowNotification;
+    }
+
+    public static User create(String email, String encodedPassword, String nickname) {
+        return User.builder()
+                .email(email)
+                .password(encodedPassword)
+                .nickname(nickname)
+                .allowNotification(true)
+                .build();
     }
 
     public void changeNickname(String nickname) {
