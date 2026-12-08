@@ -1,8 +1,6 @@
 package com.puang.domain.room.service;
 
 
-import com.puang.domain.room.dto.CreateRoomResponse;
-import com.puang.domain.room.dto.RoomResponse;
 import com.puang.domain.room.exception.RoomErrorCode;
 import com.puang.domain.room.model.GameRoom;
 import com.puang.domain.room.repository.RoomRepository;

@@ -10,7 +10,8 @@ import org.springframework.http.HttpStatus;
 public enum RoomErrorCode implements BaseErrorCode {
 
     ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "ROOM404", "Game room not found."),
-    ROOM_CODE_GENERATION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "ROOM500", "Failed to generate a unique room code.");
+    ROOM_CODE_GENERATION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "ROOM500", "Failed to generate a unique room code."),
+    NOT_ROOM_MEMBER(HttpStatus.FORBIDDEN, "ROOM403", "You are not a player in this room.");
     
     private final HttpStatus httpStatus;
     private final String code;
