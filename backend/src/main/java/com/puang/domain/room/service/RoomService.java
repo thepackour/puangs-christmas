@@ -12,7 +12,7 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class RoomService {
-  private static final String CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // Excludes ambiguous O/0/I/1
+    private static final String CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // Excludes ambiguous O/0/I/1
     private static final int CODE_LENGTH = 6;
     private static final int MAX_CODE_ATTEMPTS = 10;
 
@@ -42,11 +42,11 @@ public class RoomService {
                 return room;
             }
         }
-        throw new IllegalStateException("Failed to generate room code");
+        throw new ProjectException(RoomErrorCode.ROOM_CODE_GENERATION_FAILED);
     }
 
     /**
-     * Overload if a room is created with a blank 32x32 map.
+     * Overload if a room is created with a blank 16x16 map.
      */
     public GameRoom createRoom() {
         return createRoom(new byte[GameRoom.MAP_SIZE][GameRoom.MAP_SIZE]);
