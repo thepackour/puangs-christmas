@@ -1,39 +1,64 @@
 package com.puang.domain.room.dto;
 
 import com.puang.domain.room.model.GameRoom;
-import java.util.Arrays;
 import java.util.List;
 
 /**
  * A room as returned by the room API.
  *
- * @param code    room code used to join and to subscribe to events
- * @param round   current round, starting at 1
- * @param map     tiles[y][x] as unsigned byte values (0-255)
- * @param players players in the room and their positions
+ * @param code     room code used to join and to subscribe to events
+ * @param status   WAITING, PLAYING or ENDED
+ * @param round    current round, starting at 1
+ * @param hostId   userId of the host (the only one who can change settings and start)
+ * @param settings max players and round time
+ * @param map      tiles[y][x] as unsigned byte values (0-255)
+ * @param players  players in join order
  */
 public record RoomResponse(
         String code,
+        GameRoom.RoomStatus status,
         int round,
+        Long hostId,
+        SettingsResponse settings,
         int[][] map,
         List<PlayerResponse> players
 ) {
 
-    public record PlayerResponse(Long userId, int x, int y) {}
+    public record SettingsResponse(int maxPlayers, int roundTimeSeconds) {
+        public static SettingsResponse from(GameRoom.RoomSettings s) {
+            return new SettingsResponse(s.maxPlayers(), s.roundTimeSeconds());
+        }
+    }
 
+    /**
+     * @param colorIndex 0-3, the player color and spawn corner (0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right)
+     * @param ready      always false for the host, who starts the game instead
+     */
+    public record PlayerResponse(
+            Long userId, String nickname, int colorIndex, boolean ready, boolean host, int x, int y) {}
+
+    /** Call while holding the room lock so the member list and positions match. */
     public static RoomResponse from(GameRoom room) {
-        int[][] map = Arrays.stream(room.getMap())
-                .map(row -> {
-                    int[] out = new int[row.length];
-                    for (int i = 0; i < row.length; i++) {
-                        out[i] = Byte.toUnsignedInt(row[i]);
-                    }
-                    return out;
+        List<PlayerResponse> players = room.getMemberList().stream()
+                .map(m -> {
+                    GameRoom.RoomPlayer p = room.getPlayers().get(m.userId());
+                    return new PlayerResponse(m.userId(), m.nickname(), m.colorIndex(), m.ready(),
+                            room.isHost(m.userId()), p != null ? p.x() : 0, p != null ? p.y() : 0);
                 })
-                .toArray(int[][]::new);
-        List<PlayerResponse> players = room.getPlayers().values().stream()
-                .map(p -> new PlayerResponse(p.userId(), p.x(), p.y()))
                 .toList();
-        return new RoomResponse(room.getCode(), room.getRound(), map, players);
+        return new RoomResponse(room.getCode(), room.getStatus(), room.getRound(), room.getHostId(),
+                SettingsResponse.from(room.getSettings()), toUnsigned(room.getMap()), players);
+    }
+
+    /** byte[] would be serialized as a Base64 string, so convert to int[][]. */
+    public static int[][] toUnsigned(byte[][] tiles) {
+        int[][] map = new int[tiles.length][];
+        for (int y = 0; y < tiles.length; y++) {
+            map[y] = new int[tiles[y].length];
+            for (int x = 0; x < tiles[y].length; x++) {
+                map[y][x] = Byte.toUnsignedInt(tiles[y][x]);
+            }
+        }
+        return map;
     }
 }

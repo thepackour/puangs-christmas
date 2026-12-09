@@ -11,7 +11,13 @@ public enum RoomErrorCode implements BaseErrorCode {
 
     ROOM_NOT_FOUND(HttpStatus.NOT_FOUND, "ROOM404", "Game room not found."),
     ROOM_CODE_GENERATION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "ROOM500", "Failed to generate a unique room code."),
-    NOT_ROOM_MEMBER(HttpStatus.FORBIDDEN, "ROOM403", "You are not a player in this room.");
+    NOT_ROOM_MEMBER(HttpStatus.FORBIDDEN, "ROOM403", "You are not a player in this room."),
+    NOT_ROOM_HOST(HttpStatus.FORBIDDEN, "ROOM4031", "Only the host can do this."),
+    ROOM_FULL(HttpStatus.CONFLICT, "ROOM4091", "The room is full."),
+    GAME_ALREADY_STARTED(HttpStatus.CONFLICT, "ROOM4092", "The game has already started."),
+    PLAYERS_NOT_READY(HttpStatus.CONFLICT, "ROOM4093", "Not every player is ready."),
+    NOT_ENOUGH_PLAYERS(HttpStatus.CONFLICT, "ROOM4094", "Not enough players to start."),
+    MAX_PLAYERS_BELOW_CURRENT(HttpStatus.BAD_REQUEST, "ROOM400", "Max players can't be lower than the current number of players.");
     
     private final HttpStatus httpStatus;
     private final String code;
