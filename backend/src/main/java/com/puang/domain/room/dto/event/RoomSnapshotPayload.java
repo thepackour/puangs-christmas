@@ -1,7 +1,13 @@
 package com.puang.domain.room.dto.event;
 
 import com.puang.domain.room.dto.RoomResponse;
+import com.puang.domain.room.model.Board;
 import com.puang.domain.room.model.GameRoom;
+import com.puang.domain.room.model.Lobby;
+import com.puang.domain.room.model.MovableBlock;
+import com.puang.domain.room.model.RoomMember;
+import com.puang.domain.room.model.RoomPlayer;
+import com.puang.domain.room.model.RoundState;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -27,7 +33,7 @@ public record RoomSnapshotPayload(
         GameRoom.RoomStatus status,
         Long hostId,
         RoomResponse.SettingsResponse settings,
-        RoundState round
+        RoundInfo round
 ) {
 
     /**
@@ -39,7 +45,7 @@ public record RoomSnapshotPayload(
      * @param actedUserIds   players who already used their action this round
      * @param blockMovesLeft userId -> block moves left in this game
      */
-    public record RoundState(int number, long thinkingEndsAt, long moveDeadline,
+    public record RoundInfo(int number, long thinkingEndsAt, long moveDeadline,
                              List<Long> actedUserIds, Map<Long, Integer> blockMovesLeft) {}
 
     /**
@@ -51,34 +57,39 @@ public record RoomSnapshotPayload(
     public record BlockState(int id, int x, int y) {}
 
     public static RoomSnapshotPayload from(GameRoom room) {
+        Lobby lobby = room.getLobby();
+        Board board = room.getBoard();
+
         // Members first in join order, then any player added by game code only.
         List<PlayerState> players = new ArrayList<>();
-        for (GameRoom.RoomMember m : room.getMemberList()) {
-            GameRoom.RoomPlayer p = room.getPlayers().get(m.userId());
+        for (RoomMember m : lobby.getMembers()) {
+            RoomPlayer p = board.getPlayer(m.userId());
             players.add(new PlayerState(m.userId(), p != null ? p.x() : 0, p != null ? p.y() : 0,
                     m.nickname(), m.colorIndex(), m.ready()));
         }
-        room.getPlayers().values().stream()
-                .filter(p -> !room.isMember(p.userId()))
+        board.getPlayers().values().stream()
+                .filter(p -> !lobby.isMember(p.userId()))
                 .forEach(p -> players.add(new PlayerState(p.userId(), p.x(), p.y(), null, 0, false)));
 
-        List<GameRoom.MovableBlock> blocks = room.getMovableBlocks();
+        List<MovableBlock> blocks = board.getMovableBlocks();
         List<BlockState> movableBlocks = IntStream.range(0, blocks.size())
                 .mapToObj(i -> new BlockState(i, blocks.get(i).x(), blocks.get(i).y()))
                 .toList();
 
-        RoundState round = null;
-        if (room.getStatus() == GameRoom.RoomStatus.PLAYING && room.getRound() > 0) {
-            Map<Long, Integer> left = new LinkedHashMap<>();
-            room.getMemberList().forEach(m -> left.put(m.userId(), room.getBlockMovesLeft(m.userId())));
-            List<Long> acted = room.getMemberList().stream()
-                    .map(GameRoom.RoomMember::userId)
-                    .filter(room::hasActed)
-                    .toList();
-            round = new RoundState(room.getRound(), room.getThinkingEndsAt(), room.getMoveDeadline(), acted, left);
-        }
+        return new RoomSnapshotPayload(RoomResponse.toUnsigned(board.getMap()), players, movableBlocks,
+                room.getStatus(), lobby.getHostId(), RoomResponse.SettingsResponse.from(room.getSettings()),
+                roundInfo(room));
+    }
 
-        return new RoomSnapshotPayload(RoomResponse.toUnsigned(room.getMap()), players, movableBlocks,
-                room.getStatus(), room.getHostId(), RoomResponse.SettingsResponse.from(room.getSettings()), round);
+    private static RoundInfo roundInfo(GameRoom room) {
+        RoundState round = room.getRoundState();
+        if (room.getStatus() != GameRoom.RoomStatus.PLAYING || round.getNumber() == 0) {
+            return null;
+        }
+        List<Long> memberIds = room.getLobby().getMemberIds();
+        Map<Long, Integer> left = new LinkedHashMap<>();
+        memberIds.forEach(id -> left.put(id, round.getBlockMovesLeft(id)));
+        List<Long> acted = memberIds.stream().filter(round::hasActed).toList();
+        return new RoundInfo(round.getNumber(), round.getThinkingEndsAt(), round.getMoveDeadline(), acted, left);
     }
 }

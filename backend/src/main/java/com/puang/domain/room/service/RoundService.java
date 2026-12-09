@@ -5,6 +5,8 @@ import com.puang.domain.room.dto.event.RoundEndedPayload;
 import com.puang.domain.room.dto.event.RoundStartedPayload;
 import com.puang.domain.room.exception.RoomErrorCode;
 import com.puang.domain.room.model.GameRoom;
+import com.puang.domain.room.model.Lobby;
+import com.puang.domain.room.model.RoundState;
 import com.puang.domain.room.repository.RoomRepository;
 import com.puang.global.exception.ProjectException;
 import com.puang.global.sse.GameEvent;
@@ -73,7 +75,7 @@ public class RoundService {
     public enum ActionType {
         /** Slide the player's own character. */
         MOVE_SELF,
-        /** Push a movable block. Limited to {@link GameRoom#BLOCK_MOVES_PER_PLAYER} per player per game. */
+        /** Push a movable block. Limited to {@link RoundState#BLOCK_MOVES_PER_PLAYER} per player per game. */
         MOVE_BLOCK
     }
 
@@ -107,14 +109,16 @@ public class RoundService {
         synchronized (room) {
             checkCanAct(room, userId, type);
             T result = action.get();
-            room.markActed(userId);
+
+            RoundState round = room.getRoundState();
+            round.markActed(userId);
             if (type == ActionType.MOVE_BLOCK) {
-                room.useBlockMove(userId);
+                round.useBlockMove(userId);
             }
 
-            if (type == ActionType.MOVE_SELF && room.isOnGoal(userId)) {
+            if (type == ActionType.MOVE_SELF && room.getBoard().isOnGoal(userId)) {
                 endGame(room, List.of(userId));
-            } else if (room.allActed()) {
+            } else if (round.allActed(room.getLobby().getMemberIds())) {
                 endRoundAndContinue(room);
             }
             return result;
@@ -127,19 +131,20 @@ public class RoundService {
      */
     public void checkCanAct(GameRoom room, Long userId, ActionType type) {
         synchronized (room) {
+            RoundState round = room.getRoundState();
             if (room.getStatus() != GameRoom.RoomStatus.PLAYING) {
                 throw new ProjectException(RoomErrorCode.GAME_NOT_PLAYING);
             }
-            if (!room.isMember(userId)) {
+            if (!room.getLobby().isMember(userId)) {
                 throw new ProjectException(RoomErrorCode.NOT_ROOM_MEMBER);
             }
-            if (now() < room.getThinkingEndsAt()) {
+            if (round.isThinking(now())) {
                 throw new ProjectException(RoomErrorCode.THINKING_TIME);
             }
-            if (room.hasActed(userId)) {
+            if (round.hasActed(userId)) {
                 throw new ProjectException(RoomErrorCode.ALREADY_ACTED);
             }
-            if (type == ActionType.MOVE_BLOCK && room.getBlockMovesLeft(userId) <= 0) {
+            if (type == ActionType.MOVE_BLOCK && round.getBlockMovesLeft(userId) <= 0) {
                 throw new ProjectException(RoomErrorCode.NO_BLOCK_MOVES_LEFT);
             }
         }
@@ -154,9 +159,10 @@ public class RoundService {
             if (room.getStatus() != GameRoom.RoomStatus.PLAYING) {
                 return;
             }
-            if (room.getMembers().isEmpty()) {
+            Lobby lobby = room.getLobby();
+            if (lobby.isEmpty()) {
                 cancelTimer(room.getCode());
-            } else if (room.allActed()) {
+            } else if (room.getRoundState().allActed(lobby.getMemberIds())) {
                 endRoundAndContinue(room);
             }
         }
@@ -180,7 +186,7 @@ public class RoundService {
             return;
         }
         synchronized (room) {
-            if (room.getStatus() != GameRoom.RoomStatus.PLAYING || room.getRound() != round) {
+            if (room.getStatus() != GameRoom.RoomStatus.PLAYING || room.getRoundState().getNumber() != round) {
                 return; // The round already ended early, or the game is over.
             }
             endRoundAndContinue(room);
@@ -192,14 +198,15 @@ public class RoundService {
     private void startNextRound(GameRoom room) {
         long thinkingEndsAt = now() + THINKING_MILLIS;
         long moveDeadline = thinkingEndsAt + TimeUnit.SECONDS.toMillis(room.getSettings().roundTimeSeconds());
-        room.beginRound(thinkingEndsAt, moveDeadline);
+        RoundState round = room.getRoundState();
+        round.begin(thinkingEndsAt, moveDeadline);
         send(room, GameEventType.ROUND_STARTED, new RoundStartedPayload(thinkingEndsAt, moveDeadline));
-        scheduleDeadline(room.getCode(), room.getRound(), moveDeadline - now());
+        scheduleDeadline(room.getCode(), round.getNumber(), moveDeadline - now());
     }
 
     private void endRoundAndContinue(GameRoom room) {
         cancelTimer(room.getCode());
-        send(room, GameEventType.ROUND_ENDED, new RoundEndedPayload(room.notActed()));
+        send(room, GameEventType.ROUND_ENDED, new RoundEndedPayload(room.getRoundState().notActed(room.getLobby().getMemberIds())));
         startNextRound(room);
     }
 
@@ -230,7 +237,7 @@ public class RoundService {
     }
 
     private void send(GameRoom room, GameEventType type, Object payload) {
-        sseHub.sendToRoom(GameEvent.of(type, room.getCode(), room.getRound(), payload));
+        sseHub.sendToRoom(GameEvent.of(type, room.getCode(), room.getRoundState().getNumber(), payload));
     }
 
     private long now() {

@@ -1,6 +1,9 @@
 package com.puang.domain.room.dto;
 
+import com.puang.domain.room.model.Board;
 import com.puang.domain.room.model.GameRoom;
+import com.puang.domain.room.model.Lobby;
+import com.puang.domain.room.model.RoomPlayer;
 import java.util.List;
 
 /**
@@ -8,7 +11,7 @@ import java.util.List;
  *
  * @param code     room code used to join and to subscribe to events
  * @param status   WAITING, PLAYING or ENDED
- * @param round    current round, starting at 1
+ * @param round    current round: 0 in the waiting room, 1 is the first round
  * @param hostId   userId of the host (the only one who can change settings and start)
  * @param settings max players and round time
  * @param map      tiles[y][x] as unsigned byte values (0-255)
@@ -39,15 +42,17 @@ public record RoomResponse(
 
     /** Call while holding the room lock so the member list and positions match. */
     public static RoomResponse from(GameRoom room) {
-        List<PlayerResponse> players = room.getMemberList().stream()
+        Lobby lobby = room.getLobby();
+        Board board = room.getBoard();
+        List<PlayerResponse> players = lobby.getMembers().stream()
                 .map(m -> {
-                    GameRoom.RoomPlayer p = room.getPlayers().get(m.userId());
+                    RoomPlayer p = board.getPlayer(m.userId());
                     return new PlayerResponse(m.userId(), m.nickname(), m.colorIndex(), m.ready(),
-                            room.isHost(m.userId()), p != null ? p.x() : 0, p != null ? p.y() : 0);
+                            lobby.isHost(m.userId()), p != null ? p.x() : 0, p != null ? p.y() : 0);
                 })
                 .toList();
-        return new RoomResponse(room.getCode(), room.getStatus(), room.getRound(), room.getHostId(),
-                SettingsResponse.from(room.getSettings()), toUnsigned(room.getMap()), players);
+        return new RoomResponse(room.getCode(), room.getStatus(), room.getRoundState().getNumber(),
+                lobby.getHostId(), SettingsResponse.from(room.getSettings()), toUnsigned(board.getMap()), players);
     }
 
     /** byte[] would be serialized as a Base64 string, so convert to int[][]. */

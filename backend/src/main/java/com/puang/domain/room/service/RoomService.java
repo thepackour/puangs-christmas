@@ -13,7 +13,10 @@ import com.puang.domain.room.dto.event.RoomSettingsChangedPayload;
 import com.puang.domain.room.dto.event.RoomSnapshotPayload;
 import com.puang.domain.room.exception.RoomErrorCode;
 import com.puang.domain.room.model.GameRoom;
-import com.puang.domain.room.model.GameRoom.RoomMember;
+import com.puang.domain.room.model.Board;
+import com.puang.domain.room.model.Lobby;
+import com.puang.domain.room.model.RoomMember;
+import com.puang.domain.room.model.RoomPlayer;
 import com.puang.domain.room.model.GameRoom.RoomSettings;
 import com.puang.domain.room.repository.RoomRepository;
 import com.puang.domain.user.entity.User;
@@ -77,7 +80,7 @@ public class RoomService {
      * Overload if a room is created with a blank 16x16 map.
      */
     public CreateRoomResponse createRoom() {
-        return createRoom(new byte[GameRoom.MAP_SIZE][GameRoom.MAP_SIZE]);
+        return createRoom(new byte[Board.SIZE][Board.SIZE]);
     }
 
     /**
@@ -86,7 +89,7 @@ public class RoomService {
      */
     public RoomResponse createRoom(Long userId, RoomSettingsRequest request) {
         RoomSettings settings = (request != null) ? request.applyTo(RoomSettings.DEFAULT) : RoomSettings.DEFAULT;
-        GameRoom room = saveNewRoom(new byte[GameRoom.MAP_SIZE][GameRoom.MAP_SIZE], settings);
+        GameRoom room = saveNewRoom(new byte[Board.SIZE][Board.SIZE], settings);
         synchronized (room) {
             room.join(userId, findNickname(userId));
             return RoomResponse.from(room);
@@ -101,7 +104,7 @@ public class RoomService {
         GameRoom room = getRoom(code);
         String nickname = findNickname(userId);
         synchronized (room) {
-            if (room.isMember(userId)) {
+            if (room.getLobby().isMember(userId)) {
                 return RoomResponse.from(room);
             }
             if (room.getStatus() != GameRoom.RoomStatus.WAITING) {
@@ -111,7 +114,7 @@ public class RoomService {
                 throw new ProjectException(RoomErrorCode.ROOM_FULL);
             }
             RoomMember member = room.join(userId, nickname);
-            GameRoom.RoomPlayer p = room.getPlayers().get(userId);
+            RoomPlayer p = room.getBoard().getPlayer(userId);
             send(room, GameEventType.PLAYER_JOINED, new PlayerJoinedPayload(
                     userId, new Position(p.x(), p.y()), member.nickname(), member.colorIndex()));
             return RoomResponse.from(room);
@@ -125,18 +128,18 @@ public class RoomService {
     public void leaveRoom(String code, Long userId) {
         GameRoom room = getRoom(code);
         synchronized (room) {
-            if (!room.isMember(userId)) {
+            if (!room.getLobby().isMember(userId)) {
                 throw new ProjectException(RoomErrorCode.NOT_ROOM_MEMBER);
             }
             room.leave(userId);
             sseHub.disconnect(room.getCode(), userId);
-            if (room.getMembers().isEmpty()) {
+            if (room.getLobby().isEmpty()) {
                 roundService.cancelTimer(room.getCode());
                 roomRepository.deleteByCode(room.getCode());
                 sseHub.closeRoom(room.getCode());
                 return;
             }
-            send(room, GameEventType.PLAYER_LEFT, new PlayerLeftPayload(userId, room.getHostId()));
+            send(room, GameEventType.PLAYER_LEFT, new PlayerLeftPayload(userId, room.getLobby().getHostId()));
             // In a running game, the round may be over now if everyone left acted already.
             roundService.onPlayerLeft(room);
         }
@@ -147,10 +150,11 @@ public class RoomService {
         GameRoom room = getRoom(code);
         synchronized (room) {
             requireWaitingMember(room, userId);
-            if (room.isHost(userId)) {
+            Lobby lobby = room.getLobby();
+            if (lobby.isHost(userId)) {
                 return;
             }
-            room.setReady(userId, ready);
+            lobby.setReady(userId, ready);
             send(room, GameEventType.PLAYER_READY, new PlayerReadyPayload(userId, ready));
         }
     }
@@ -162,7 +166,7 @@ public class RoomService {
             requireWaitingMember(room, userId);
             requireHost(room, userId);
             RoomSettings settings = request.applyTo(room.getSettings());
-            if (settings.maxPlayers() < room.getMembers().size()) {
+            if (settings.maxPlayers() < room.getLobby().size()) {
                 throw new ProjectException(RoomErrorCode.MAX_PLAYERS_BELOW_CURRENT);
             }
             room.changeSettings(settings);
@@ -181,10 +185,11 @@ public class RoomService {
         synchronized (room) {
             requireWaitingMember(room, userId);
             requireHost(room, userId);
-            if (room.getMembers().size() < MIN_PLAYERS_TO_START) {
+            Lobby lobby = room.getLobby();
+            if (lobby.size() < MIN_PLAYERS_TO_START) {
                 throw new ProjectException(RoomErrorCode.NOT_ENOUGH_PLAYERS);
             }
-            if (!room.allGuestsReady()) {
+            if (!lobby.allGuestsReady()) {
                 throw new ProjectException(RoomErrorCode.PLAYERS_NOT_READY);
             }
             room.start();
@@ -221,7 +226,7 @@ public class RoomService {
     }
 
     private void requireWaitingMember(GameRoom room, Long userId) {
-        if (!room.isMember(userId)) {
+        if (!room.getLobby().isMember(userId)) {
             throw new ProjectException(RoomErrorCode.NOT_ROOM_MEMBER);
         }
         if (room.getStatus() != GameRoom.RoomStatus.WAITING) {
@@ -230,13 +235,13 @@ public class RoomService {
     }
 
     private void requireHost(GameRoom room, Long userId) {
-        if (!room.isHost(userId)) {
+        if (!room.getLobby().isHost(userId)) {
             throw new ProjectException(RoomErrorCode.NOT_ROOM_HOST);
         }
     }
 
     private void send(GameRoom room, GameEventType type, Object payload) {
-        sseHub.sendToRoom(GameEvent.of(type, room.getCode(), room.getRound(), payload));
+        sseHub.sendToRoom(GameEvent.of(type, room.getCode(), room.getRoundState().getNumber(), payload));
     }
 
     private String findNickname(Long userId) {
