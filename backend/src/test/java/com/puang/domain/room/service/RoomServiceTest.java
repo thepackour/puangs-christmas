@@ -29,7 +29,7 @@ class RoomServiceTest {
         UserRepository userRepository = mock(UserRepository.class);
         when(userRepository.findById(anyLong())).thenAnswer(inv ->
                 Optional.of(User.create("u" + inv.getArgument(0) + "@test.com", "pw", "user" + inv.getArgument(0))));
-        roomService = new RoomService(new RoomRepository(), userRepository, mock(SseHub.class));
+        roomService = new RoomService(new RoomRepository(), userRepository, mock(SseHub.class), mock(RoundService.class));
     }
 
 

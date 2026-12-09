@@ -44,6 +44,7 @@ public class RoomService {
     private final RoomRepository roomRepository;
     private final UserRepository userRepository;
     private final SseHub sseHub;
+    private final RoundService roundService;
     private final SecureRandom random = new SecureRandom();
 
     /**
@@ -130,11 +131,14 @@ public class RoomService {
             room.leave(userId);
             sseHub.disconnect(room.getCode(), userId);
             if (room.getMembers().isEmpty()) {
+                roundService.cancelTimer(room.getCode());
                 roomRepository.deleteByCode(room.getCode());
                 sseHub.closeRoom(room.getCode());
                 return;
             }
             send(room, GameEventType.PLAYER_LEFT, new PlayerLeftPayload(userId, room.getHostId()));
+            // In a running game, the round may be over now if everyone left acted already.
+            roundService.onPlayerLeft(room);
         }
     }
 
@@ -170,8 +174,7 @@ public class RoomService {
 
     /**
      * Starts the game. Host only, and every other player must be ready.
-     * Sends GAME_STARTED with the starting state.
-     * TODO: start the first round (ROUND_STARTED) once the round loop exists.
+     * Sends GAME_STARTED with the starting state, then starts round 1 (ROUND_STARTED).
      */
     public void startGame(String code, Long userId) {
         GameRoom room = getRoom(code);
@@ -186,6 +189,7 @@ public class RoomService {
             }
             room.start();
             send(room, GameEventType.GAME_STARTED, new GameStartedPayload(RoomSnapshotPayload.from(room)));
+            roundService.startFirstRound(room);
         }
     }
 
@@ -197,6 +201,7 @@ public class RoomService {
         if (!roomRepository.existsByCode(key)) {
             throw new ProjectException(RoomErrorCode.ROOM_NOT_FOUND);
         }
+        roundService.cancelTimer(key);
         roomRepository.deleteByCode(key);
         sseHub.closeRoom(key);
     }
