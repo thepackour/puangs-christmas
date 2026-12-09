@@ -2,11 +2,15 @@ package com.puang.domain.room.model;
 
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
 
@@ -24,6 +28,8 @@ public class GameRoom {
      * and a player keeps it until they leave. Also the max players of a room.
      */
     public static final int COLOR_COUNT = 4;
+    /** How many times one player can move a movable block in one game. */
+    public static final int BLOCK_MOVES_PER_PLAYER = 2;
 
     private final String code;
     private final byte[][] map;
@@ -37,6 +43,18 @@ public class GameRoom {
     private Long hostId;
     private RoomSettings settings;
 
+    // ---- Round state (only used while PLAYING). Changed under synchronized (room) by RoundService. ----
+    /** Epoch millis when the thinking time of the current round ends and actions are accepted. */
+    private long thinkingEndsAt;
+    /** Epoch millis when the current round ends even if not everyone has acted. */
+    private long moveDeadline;
+    /** Players who already used their one action in the current round. */
+    @Getter(AccessLevel.NONE)
+    private final Set<Long> actedThisRound = new HashSet<>();
+    /** userId -> block moves left in this game. */
+    @Getter(AccessLevel.NONE)
+    private final Map<Long, Integer> blockMovesLeft = new HashMap<>();
+
     @Builder
     public GameRoom(String code, byte[][] map, RoomSettings settings) {
         this.code = code;
@@ -44,14 +62,57 @@ public class GameRoom {
         this.players = new ConcurrentHashMap<>();
         this.members = new LinkedHashMap<>();
         this.movableBlocks = new CopyOnWriteArrayList<>();
-        this.round = 1;
+        this.round = 0; // 0 in the waiting room, 1 is the first round
         this.status = RoomStatus.WAITING;
         this.settings = (settings != null) ? settings : RoomSettings.DEFAULT;
     }
 
-    public void nextRound() {
+    /** Moves to the next round and clears who acted. Round 1 is the first round of a game. */
+    public void beginRound(long thinkingEndsAt, long moveDeadline) {
         this.round++;
+        this.thinkingEndsAt = thinkingEndsAt;
+        this.moveDeadline = moveDeadline;
+        this.actedThisRound.clear();
     }
+
+    public boolean hasActed(Long userId) {
+        return actedThisRound.contains(userId);
+    }
+
+    public void markActed(Long userId) {
+        actedThisRound.add(userId);
+    }
+
+    /** True when every member in the room used their action this round. */
+    public boolean allActed() {
+        return actedThisRound.containsAll(members.keySet());
+    }
+
+    /** Members who have not acted this round, in join order. */
+    public List<Long> notActed() {
+        return members.keySet().stream().filter(id -> !actedThisRound.contains(id)).toList();
+    }
+
+    public int getBlockMovesLeft(Long userId) {
+        return blockMovesLeft.getOrDefault(userId, 0);
+    }
+
+    /** Uses one block move of the player. Call only after checking {@link #getBlockMovesLeft}. */
+    public void useBlockMove(Long userId) {
+        blockMovesLeft.computeIfPresent(userId, (id, left) -> Math.max(0, left - 1));
+    }
+
+    /** True if the tile under the player is a goal tile (upper 4 bits 0100). */
+    public boolean isOnGoal(Long userId) {
+        RoomPlayer p = players.get(userId);
+        if (p == null || p.y() < 0 || p.y() >= map.length || p.x() < 0 || p.x() >= map[p.y()].length) {
+            return false;
+        }
+        return ((map[p.y()][p.x()] >> 4) & 0x0F) == GOAL_TILE_TYPE;
+    }
+
+    /** Upper 4 bits of a goal tile. */
+    public static final int GOAL_TILE_TYPE = 0b0100;
 
     public void addPlayer(RoomPlayer player) {
         this.players.put(player.userId(), player);
@@ -96,6 +157,8 @@ public class GameRoom {
     public void leave(Long userId) {
         members.remove(userId);
         players.remove(userId);
+        actedThisRound.remove(userId);
+        blockMovesLeft.remove(userId);
         if (userId.equals(hostId)) {
             hostId = members.isEmpty() ? null : members.keySet().iterator().next();
             // The new host does not need to be ready.
@@ -123,6 +186,10 @@ public class GameRoom {
     public void start() {
         this.status = RoomStatus.PLAYING;
         members.replaceAll((id, m) -> m.withReady(false));
+        this.round = 0;
+        actedThisRound.clear();
+        blockMovesLeft.clear();
+        members.keySet().forEach(id -> blockMovesLeft.put(id, BLOCK_MOVES_PER_PLAYER));
     }
 
     public void end() {

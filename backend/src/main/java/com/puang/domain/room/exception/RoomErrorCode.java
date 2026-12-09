@@ -17,6 +17,10 @@ public enum RoomErrorCode implements BaseErrorCode {
     GAME_ALREADY_STARTED(HttpStatus.CONFLICT, "ROOM4092", "The game has already started."),
     PLAYERS_NOT_READY(HttpStatus.CONFLICT, "ROOM4093", "Not every player is ready."),
     NOT_ENOUGH_PLAYERS(HttpStatus.CONFLICT, "ROOM4094", "Not enough players to start."),
+    GAME_NOT_PLAYING(HttpStatus.CONFLICT, "ROOM4095", "The game is not in progress."),
+    THINKING_TIME(HttpStatus.CONFLICT, "ROOM4096", "Wait until the thinking time is over."),
+    ALREADY_ACTED(HttpStatus.CONFLICT, "ROOM4097", "You already acted this round."),
+    NO_BLOCK_MOVES_LEFT(HttpStatus.CONFLICT, "ROOM4098", "You have no block moves left."),
     MAX_PLAYERS_BELOW_CURRENT(HttpStatus.BAD_REQUEST, "ROOM400", "Max players can't be lower than the current number of players.");
     
     private final HttpStatus httpStatus;
