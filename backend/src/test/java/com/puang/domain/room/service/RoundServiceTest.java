@@ -16,6 +16,8 @@ import com.puang.domain.room.dto.event.RoundEndedPayload;
 import com.puang.domain.room.dto.event.RoundStartedPayload;
 import com.puang.domain.room.exception.RoomErrorCode;
 import com.puang.domain.room.model.GameRoom;
+import com.puang.domain.room.model.RoomPlayer;
+import com.puang.domain.room.model.RoundState;
 import com.puang.domain.room.repository.RoomRepository;
 import com.puang.domain.room.service.RoundService.ActionType;
 import com.puang.domain.user.entity.User;
@@ -73,10 +75,10 @@ class RoundServiceTest {
 
     @Test
     void startGameStartsRoundOneWithThinkingTimeAndDeadline() {
-        GameRoom room = room();
-        assertThat(room.getRound()).isEqualTo(1);
-        assertThat(room.getThinkingEndsAt()).isEqualTo(START + 5_000);
-        assertThat(room.getMoveDeadline()).isEqualTo(START + 5_000 + 30_000);
+        RoundState round = round();
+        assertThat(round.getNumber()).isEqualTo(1);
+        assertThat(round.getThinkingEndsAt()).isEqualTo(START + 5_000);
+        assertThat(round.getMoveDeadline()).isEqualTo(START + 5_000 + 30_000);
 
         RoundStartedPayload started = (RoundStartedPayload) lastEvent(GameEventType.ROUND_STARTED).payload();
         assertThat(started.thinkingEndsAt()).isEqualTo(START + 5_000);
@@ -95,7 +97,7 @@ class RoundServiceTest {
         roundService.act(code, 1L, ActionType.MOVE_SELF, () -> null);
 
         assertError(() -> roundService.act(code, 1L, ActionType.MOVE_BLOCK, () -> null), RoomErrorCode.ALREADY_ACTED);
-        assertThat(room().getRound()).isEqualTo(1);
+        assertThat(round().getNumber()).isEqualTo(1);
     }
 
     @Test
@@ -106,7 +108,7 @@ class RoundServiceTest {
         })).isInstanceOf(IllegalStateException.class);
 
         roundService.act(code, 1L, ActionType.MOVE_SELF, () -> null);
-        assertThat(room().hasActed(1L)).isTrue();
+        assertThat(round().hasActed(1L)).isTrue();
     }
 
     @Test
@@ -117,10 +119,10 @@ class RoundServiceTest {
 
         RoundEndedPayload ended = (RoundEndedPayload) lastEvent(GameEventType.ROUND_ENDED).payload();
         assertThat(ended.notMoved()).isEmpty();
-        GameRoom room = room();
-        assertThat(room.getRound()).isEqualTo(2);
-        assertThat(room.hasActed(1L)).isFalse();
-        assertThat(room.getThinkingEndsAt()).isEqualTo(START + 6_000 + 5_000);
+        RoundState round = round();
+        assertThat(round.getNumber()).isEqualTo(2);
+        assertThat(round.hasActed(1L)).isFalse();
+        assertThat(round.getThinkingEndsAt()).isEqualTo(START + 6_000 + 5_000);
     }
 
     @Test
@@ -133,7 +135,7 @@ class RoundServiceTest {
 
         RoundEndedPayload ended = (RoundEndedPayload) lastEvent(GameEventType.ROUND_ENDED).payload();
         assertThat(ended.notMoved()).containsExactly(2L);
-        assertThat(room().getRound()).isEqualTo(2);
+        assertThat(round().getNumber()).isEqualTo(2);
     }
 
     @Test
@@ -141,24 +143,24 @@ class RoundServiceTest {
         clock.set(START + 5_000);
         roundService.act(code, 1L, ActionType.MOVE_SELF, () -> null);
         roundService.act(code, 2L, ActionType.MOVE_SELF, () -> null);
-        assertThat(room().getRound()).isEqualTo(2);
+        assertThat(round().getNumber()).isEqualTo(2);
 
         roundService.onDeadline(code, 1);
 
-        assertThat(room().getRound()).isEqualTo(2);
+        assertThat(round().getNumber()).isEqualTo(2);
     }
 
     @Test
     void blockMovesAreLimitedToTwoPerPlayer() {
         for (int round = 1; round <= 2; round++) {
-            clock.set(room().getThinkingEndsAt());
+            clock.set(round().getThinkingEndsAt());
             roundService.act(code, 1L, ActionType.MOVE_BLOCK, () -> null);
             roundService.act(code, 2L, ActionType.MOVE_SELF, () -> null);
         }
-        assertThat(room().getBlockMovesLeft(1L)).isZero();
-        assertThat(room().getBlockMovesLeft(2L)).isEqualTo(2);
+        assertThat(round().getBlockMovesLeft(1L)).isZero();
+        assertThat(round().getBlockMovesLeft(2L)).isEqualTo(2);
 
-        clock.set(room().getThinkingEndsAt());
+        clock.set(round().getThinkingEndsAt());
         assertError(() -> roundService.act(code, 1L, ActionType.MOVE_BLOCK, () -> null),
                 RoomErrorCode.NO_BLOCK_MOVES_LEFT);
         // Moving yourself is still allowed.
@@ -168,11 +170,11 @@ class RoundServiceTest {
     @Test
     void firstPlayerOnTheGoalWinsAndTheGameEnds() {
         GameRoom room = room();
-        room.getMap()[5][5] = (byte) 0b0100_0000; // goal tile
+        room.getBoard().getMap()[5][5] = (byte) 0b0100_0000; // goal tile
         clock.set(START + 5_000);
 
         roundService.act(code, 2L, ActionType.MOVE_SELF,
-                () -> { room.addPlayer(new GameRoom.RoomPlayer(2L, 5, 5)); return null; });
+                () -> { room.getBoard().putPlayer(new RoomPlayer(2L, 5, 5)); return null; });
 
         GameEndedPayload ended = (GameEndedPayload) lastEvent(GameEventType.GAME_ENDED).payload();
         assertThat(ended.winnerIds()).containsExactly(2L);
@@ -188,7 +190,7 @@ class RoundServiceTest {
 
         roomService.leaveRoom(code, 2L);
 
-        assertThat(room().getRound()).isEqualTo(2);
+        assertThat(round().getNumber()).isEqualTo(2);
     }
 
     @Test
@@ -196,7 +198,7 @@ class RoundServiceTest {
         clock.set(START + 5_000);
         roundService.act(code, 1L, ActionType.MOVE_BLOCK, () -> null);
 
-        RoomSnapshotPayload.RoundState round = RoomSnapshotPayload.from(room()).round();
+        RoomSnapshotPayload.RoundInfo round = RoomSnapshotPayload.from(room()).round();
         assertThat(round.number()).isEqualTo(1);
         assertThat(round.actedUserIds()).containsExactly(1L);
         assertThat(round.blockMovesLeft()).containsEntry(1L, 1).containsEntry(2L, 2);
@@ -204,6 +206,10 @@ class RoundServiceTest {
 
     private GameRoom room() {
         return roomRepository.findByCode(code).orElseThrow();
+    }
+
+    private RoundState round() {
+        return room().getRoundState();
     }
 
     private GameEvent lastEvent(GameEventType type) {
