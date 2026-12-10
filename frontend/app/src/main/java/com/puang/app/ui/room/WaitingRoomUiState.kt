@@ -1,5 +1,6 @@
 package com.puang.app.ui.room
 
+import com.puang.app.data.MapInfo
 import com.puang.app.data.RoomPlayer
 import com.puang.app.data.RoomSettings
 import com.puang.app.data.realtime.GameEvent
@@ -21,6 +22,8 @@ data class WaitingRoomUiState(
     val loading: RoomAction? = null,
     val errorMessage: String? = null,
     val showSettingsDialog: Boolean = false,
+    /** Premade maps for the picker and the preview; empty until loaded. */
+    val maps: List<MapInfo> = emptyList(),
     /** Navigation results: the screen leaves when one of these is set. */
     val leftRoom: Boolean = false,
     val gameStarted: Boolean = false,
@@ -33,6 +36,7 @@ data class WaitingRoomUiState(
     val everyoneReady: Boolean get() = guests.all { it.ready }
     val canStart: Boolean get() = isHost && everyoneReady && loading == null
     val emptySlots: Int get() = (settings.maxPlayers - players.size).coerceAtLeast(0)
+    val currentMap: MapInfo? get() = maps.firstOrNull { it.id == settings.mapId }
 
     /** Applies one stream event. Events that only matter in game are ignored here. */
     fun reduce(event: GameEvent): WaitingRoomUiState = when (val p = event.payload) {

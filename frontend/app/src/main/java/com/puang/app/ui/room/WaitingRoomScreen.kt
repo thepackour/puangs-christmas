@@ -51,7 +51,7 @@ fun WaitingRoomScreen(
     onStartClick: () -> Unit,
     onLeaveClick: () -> Unit,
     onEditSettingsClick: () -> Unit,
-    onSaveSettings: (maxPlayers: Int, roundTimeSeconds: Int) -> Unit,
+    onSaveSettings: (maxPlayers: Int, roundTimeSeconds: Int, mapId: String?) -> Unit,
     onDismissSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -67,7 +67,7 @@ fun WaitingRoomScreen(
 
         RoomCodeCard(state.roomCode)
         Spacer(Modifier.height(12.dp))
-        SettingsRow(state.settings, canEdit = state.isHost, onEditClick = onEditSettingsClick)
+        SettingsRow(state, onEditClick = onEditSettingsClick)
         Spacer(Modifier.height(20.dp))
 
         Text(
@@ -100,6 +100,7 @@ fun WaitingRoomScreen(
     if (state.showSettingsDialog) {
         RoomSettingsDialog(
             current = state.settings,
+            maps = state.maps,
             playerCount = state.players.size,
             saving = state.loading == RoomAction.Settings,
             onSave = onSaveSettings,
@@ -150,16 +151,27 @@ private fun RoomCodeCard(code: String) {
     }
 }
 
+/** Current map (small preview + name) and settings. Everyone sees it; only the host can edit. */
 @Composable
-private fun SettingsRow(settings: RoomSettings, canEdit: Boolean, onEditClick: () -> Unit) {
+private fun SettingsRow(state: WaitingRoomUiState, onEditClick: () -> Unit) {
+    val settings = state.settings
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = "Max ${settings.maxPlayers} players · ${settings.roundTimeSeconds}s per round",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        if (canEdit) {
+        state.currentMap?.let { map ->
+            MapPreview(map.tiles, modifier = Modifier.size(56.dp))
+            Spacer(Modifier.width(12.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = settings.mapName ?: "Blank map",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                text = "Max ${settings.maxPlayers} players · ${settings.roundTimeSeconds}s per round",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (state.isHost) {
             TextButton(onClick = onEditClick) { Text("Settings") }
         }
     }
@@ -302,10 +314,11 @@ private fun WaitingRoomHostPreview() {
         WaitingRoomScreen(
             state = WaitingRoomUiState(
                 roomCode = "AB12CD", myUserId = 1, hostId = 1,
+                settings = RoomSettings(mapId = "map-01", mapName = "Practice"),
                 players = previewPlayers, connection = ConnectionStatus.Connected,
             ),
             onReadyClick = {}, onStartClick = {}, onLeaveClick = {},
-            onEditSettingsClick = {}, onSaveSettings = { _, _ -> }, onDismissSettings = {},
+            onEditSettingsClick = {}, onSaveSettings = { _, _, _ -> }, onDismissSettings = {},
         )
     }
 }
@@ -320,7 +333,7 @@ private fun WaitingRoomGuestPreview() {
                 players = previewPlayers, connection = ConnectionStatus.Reconnecting,
             ),
             onReadyClick = {}, onStartClick = {}, onLeaveClick = {},
-            onEditSettingsClick = {}, onSaveSettings = { _, _ -> }, onDismissSettings = {},
+            onEditSettingsClick = {}, onSaveSettings = { _, _, _ -> }, onDismissSettings = {},
         )
     }
 }

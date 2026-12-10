@@ -1,6 +1,9 @@
 package com.puang.domain.room.service;
 
 
+import com.puang.domain.map.exception.MapErrorCode;
+import com.puang.domain.map.model.GameMap;
+import com.puang.domain.map.repository.MapRepository;
 import com.puang.domain.room.dto.CreateRoomResponse;
 import com.puang.domain.room.dto.RoomResponse;
 import com.puang.domain.room.dto.RoomSettingsRequest;
@@ -48,6 +51,7 @@ public class RoomService {
     private final UserRepository userRepository;
     private final SseHub sseHub;
     private final RoundService roundService;
+    private final MapRepository mapRepository;
     private final SecureRandom random = new SecureRandom();
 
     /**
@@ -85,12 +89,18 @@ public class RoomService {
 
     /**
      * Creates a room with the given settings and puts the creator in it as the host.
-     * TODO: load a premade map instead of a blank one.
+     * Without a mapId the room starts with the default map (the first premade map).
      */
     public RoomResponse createRoom(Long userId, RoomSettingsRequest request) {
         RoomSettings settings = (request != null) ? request.applyTo(RoomSettings.DEFAULT) : RoomSettings.DEFAULT;
+        GameMap gameMap = (settings.mapId() != null)
+                ? findMap(settings.mapId())
+                : mapRepository.findDefault().orElse(null);
         GameRoom room = saveNewRoom(new byte[Board.SIZE][Board.SIZE], settings);
         synchronized (room) {
+            if (gameMap != null) {
+                room.changeMap(gameMap);
+            }
             room.join(userId, findNickname(userId));
             return RoomResponse.from(room);
         }
@@ -169,9 +179,17 @@ public class RoomService {
             if (settings.maxPlayers() < room.getLobby().size()) {
                 throw new ProjectException(RoomErrorCode.MAX_PLAYERS_BELOW_CURRENT);
             }
+            // Look the map up before changing anything, so a bad mapId leaves the room as it was.
+            GameMap newMap = (request.mapId() != null && !request.mapId().equals(room.getSettings().mapId()))
+                    ? findMap(request.mapId())
+                    : null;
             room.changeSettings(settings);
-            send(room, GameEventType.ROOM_SETTINGS_CHANGED,
-                    new RoomSettingsChangedPayload(settings.maxPlayers(), settings.roundTimeSeconds()));
+            if (newMap != null) {
+                room.changeMap(newMap);
+            }
+            String mapName = room.getGameMap() != null ? room.getGameMap().name() : null;
+            send(room, GameEventType.ROOM_SETTINGS_CHANGED, new RoomSettingsChangedPayload(
+                    settings.maxPlayers(), settings.roundTimeSeconds(), settings.mapId(), mapName));
             return RoomResponse.from(room);
         }
     }
@@ -242,6 +260,11 @@ public class RoomService {
 
     private void send(GameRoom room, GameEventType type, Object payload) {
         sseHub.sendToRoom(GameEvent.of(type, room.getCode(), room.getRoundState().getNumber(), payload));
+    }
+
+    private GameMap findMap(String mapId) {
+        return mapRepository.findById(mapId)
+                .orElseThrow(() -> new ProjectException(MapErrorCode.MAP_NOT_FOUND));
     }
 
     private String findNickname(Long userId) {

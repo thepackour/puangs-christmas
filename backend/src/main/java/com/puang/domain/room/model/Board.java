@@ -1,5 +1,6 @@
 package com.puang.domain.room.model;
 
+import com.puang.domain.map.model.GameMap;
 import com.puang.global.util.TileCodec;
 import java.util.List;
 import java.util.Map;
@@ -16,14 +17,27 @@ public class Board {
 
     public static final int SIZE = 16;
 
-    /** tiles[y][x], see {@link TileCodec}. */
-    private final byte[][] map;
+    /** tiles[y][x], see {@link TileCodec}. Replaced when the host picks another map. */
+    private byte[][] map;
+    /** Start positions of slots 0-3 from the map file; empty means the four corners. */
+    private List<GameMap.Point> spawns = List.of();
     /** userId -> position. */
     private final Map<Long, RoomPlayer> players = new ConcurrentHashMap<>();
     private final List<MovableBlock> movableBlocks = new CopyOnWriteArrayList<>();
 
     public Board(byte[][] map) {
         this.map = (map != null) ? map : new byte[SIZE][SIZE];
+    }
+
+    /**
+     * Switches to a premade map: copies its tiles, puts its movable blocks on the board
+     * and uses its spawn points. Players are not moved; call {@link #placeAtSpawn} for each.
+     */
+    public void loadMap(GameMap gameMap) {
+        this.map = gameMap.copyTiles();
+        this.spawns = List.copyOf(gameMap.spawns());
+        movableBlocks.clear();
+        gameMap.movableBlocks().forEach(b -> movableBlocks.add(new MovableBlock(b.x(), b.y(), (byte) 0)));
     }
 
     public RoomPlayer getPlayer(Long userId) {
@@ -46,10 +60,14 @@ public class Board {
     }
 
     /**
-     * Spawn corner of a slot: 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right.
-     * TODO: read spawn points from the premade map if maps get their own.
+     * Spawn point of a slot. Uses the map file's spawns when the map has them,
+     * otherwise the corners: 0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right.
      */
     public int[] spawnOf(int slot) {
+        if (slot >= 0 && slot < spawns.size()) {
+            GameMap.Point p = spawns.get(slot);
+            return new int[]{p.x(), p.y()};
+        }
         int last = map.length - 1;
         return switch (slot % 4) {
             case 0 -> new int[]{0, 0};

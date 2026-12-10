@@ -50,6 +50,11 @@ interface RoomApi {
         @Body body: RoomSettingsRequest,
     ): Response<ApiResponse<RoomResponse>>
 
+    @GET("api/maps")
+    suspend fun getMaps(
+        @Header("Authorization") auth: String,
+    ): Response<ApiResponse<List<MapInfo>>>
+
     @POST("api/rooms/{code}/start")
     suspend fun startGame(
         @Header("Authorization") auth: String,

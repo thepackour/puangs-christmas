@@ -13,7 +13,7 @@ import java.util.List;
  * @param status   WAITING, PLAYING or ENDED
  * @param round    current round: 0 in the waiting room, 1 is the first round
  * @param hostId   userId of the host (the only one who can change settings and start)
- * @param settings max players and round time
+ * @param settings max players, round time and map
  * @param map      tiles[y][x] as unsigned byte values (0-255)
  * @param players  players in join order
  */
@@ -27,9 +27,12 @@ public record RoomResponse(
         List<PlayerResponse> players
 ) {
 
-    public record SettingsResponse(int maxPlayers, int roundTimeSeconds) {
-        public static SettingsResponse from(GameRoom.RoomSettings s) {
-            return new SettingsResponse(s.maxPlayers(), s.roundTimeSeconds());
+    /** {@code mapId}/{@code mapName} are null when the room has no premade map. */
+    public record SettingsResponse(int maxPlayers, int roundTimeSeconds, String mapId, String mapName) {
+        public static SettingsResponse from(GameRoom room) {
+            GameRoom.RoomSettings s = room.getSettings();
+            String mapName = room.getGameMap() != null ? room.getGameMap().name() : null;
+            return new SettingsResponse(s.maxPlayers(), s.roundTimeSeconds(), s.mapId(), mapName);
         }
     }
 
@@ -52,7 +55,7 @@ public record RoomResponse(
                 })
                 .toList();
         return new RoomResponse(room.getCode(), room.getStatus(), room.getRoundState().getNumber(),
-                lobby.getHostId(), SettingsResponse.from(room.getSettings()), toUnsigned(board.getMap()), players);
+                lobby.getHostId(), SettingsResponse.from(room), toUnsigned(board.getMap()), players);
     }
 
     /** byte[] would be serialized as a Base64 string, so convert to int[][]. */
