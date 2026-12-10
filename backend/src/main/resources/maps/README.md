@@ -7,8 +7,8 @@ Fixed 16×16 maps that the server loads when a game starts. Maps are pre-made, n
 
 - `tiles[y][x]`: 칸 1바이트(상위 4비트 = 종류, 하위 4비트 = 값). JSON이라 10진수로 적음.  
   One byte per tile (upper 4 bits = type, lower 4 bits = value), written in decimal because JSON has no binary literals.
-- `goal`: 골인 지점 좌표. 칸 값에는 넣지 않음(해당 칸은 빈칸 0).  
-  Goal position. It is not stored in `tiles` (the tile there is empty, 0).
+- `goal`: 골인 지점 좌표. 같은 칸의 `tiles` 값도 골 타일(64)로 넣어 둠.  
+  Goal position. The same cell in `tiles` also holds the goal tile (64).
 - `spawns`: 플레이어 1~4 시작 좌표.  
   Start positions of players 1-4.
 - `movableBlocks`: 움직이는 블록 시작 좌표. 칸 값이 아니라 `GameRoom`에서 따로 관리함(`tiles`의 해당 칸은 0).  
@@ -21,16 +21,20 @@ Fixed 16×16 maps that the server loads when a game starts. Maps are pre-made, n
 | 10진수 / Decimal | 2진수 / Binary | 의미 / Meaning | 미리보기 / Preview |
 |---|---|---|---|
 | 0 | 0000 0000 | 빈칸 / Empty | `.` |
-| 16 | 0001 0000 | 일반 벽 / Wall | `#` |
-| 17 | 0001 0001 | 작은 나무 / Small tree | `t` |
-| 18 | 0001 0010 | 큰 나무 / Big tree | `T` |
-| 19 | 0001 0011 | 작은 덤불 / Small bush | `b` |
-| 20 | 0001 0100 | 큰 덤불 왼쪽 / Big bush, left half | `[` |
-| 21 | 0001 0101 | 큰 덤불 오른쪽 / Big bush, right half | `]` |
+| 16 | 0001 0000 | 작은 나무 / Small tree | `t` |
+| 17 | 0001 0001 | 큰 나무 / Big tree | `T` |
+| 18 | 0001 0010 | 작은 덤불 / Small bush | `b` |
+| 19 | 0001 0011 | 큰 덤불 왼쪽 / Big bush, left half | `[` |
+| 20 | 0001 0100 | 큰 덤불 오른쪽 / Big bush, right half | `]` |
 | 34 | 0010 0010 | 부서지는 벽, 하위 4비트 = 내구도(임시로 2) / Breakable wall, lower 4 bits = durability (2 for now) | `X` |
+| 48 | 0011 0000 | movable 블록(미사용, `movableBlocks`로 따로 관리) / Movable block (unused, kept in `movableBlocks`) | - |
+| 64 | 0100 0000 | 골 타일 / Goal tile | `G` |
 
-미리보기 전용 문자: `G` 골인, `1`~`4` 시작 위치, `M` 움직이는 블록  
-Preview-only symbols: `G` goal, `1`-`4` start positions, `M` movable block.
+상위 4비트 0001은 모두 안 부서지는 벽이라 이동 판정은 같음. 예전 표의 일반 벽(16)은 새 표에 없어서 작은 나무(16)로 둠.  
+Every 0001 tile is an unbreakable wall, so they all block movement the same way. The old plain wall (16) is gone from the new table, so it is now a small tree (16).
+
+미리보기 전용 문자: `1`~`4` 시작 위치, `M` 움직이는 블록. 아래 미리보기의 `#`는 작은 나무(16)임.  
+Preview-only symbols: `1`-`4` start positions, `M` movable block. `#` in the previews below is a small tree (16).
 
 ## 맵 목록 / Maps
 
