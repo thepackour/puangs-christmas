@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.puang.domain.map.repository.MapRepository;
 import com.puang.domain.room.dto.RoomResponse;
 import com.puang.domain.room.dto.RoomSettingsRequest;
 import com.puang.domain.room.exception.RoomErrorCode;
@@ -29,7 +30,7 @@ class RoomServiceTest {
         UserRepository userRepository = mock(UserRepository.class);
         when(userRepository.findById(anyLong())).thenAnswer(inv ->
                 Optional.of(User.create("u" + inv.getArgument(0) + "@test.com", "pw", "user" + inv.getArgument(0))));
-        roomService = new RoomService(new RoomRepository(), userRepository, mock(SseHub.class), mock(RoundService.class));
+        roomService = new RoomService(new RoomRepository(), userRepository, mock(SseHub.class), mock(RoundService.class), new MapRepository());
     }
 
 
@@ -122,5 +123,49 @@ class RoomServiceTest {
                 .isInstanceOf(ProjectException.class);
         assertThat(roomService.updateSettings(code, 1L, new RoomSettingsRequest(null, 60)).settings().roundTimeSeconds())
                 .isEqualTo(60);
+    }
+
+    @Test
+    void newRoomStartsOnDefaultMapWithItsSpawns() {
+        RoomResponse room = roomService.createRoom(1L, null);
+
+        assertThat(room.settings().mapId()).isEqualTo("map-01");
+        assertThat(room.settings().mapName()).isEqualTo("Practice");
+        assertThat(room.map()[6][6]).isEqualTo(64); // goal tile of map-01
+        assertThat(room.players()).singleElement()
+                .satisfies(p -> assertThat(p.x() + "," + p.y()).isEqualTo("0,0"));
+    }
+
+    @Test
+    void hostChangesMapAndPlayersMoveToItsSpawns() {
+        String code = roomService.createRoom(1L, null).code();
+        roomService.joinRoom(code, 2L);
+
+        RoomResponse room = roomService.updateSettings(code, 1L, new RoomSettingsRequest(null, null, "map-02"));
+
+        assertThat(room.settings().mapId()).isEqualTo("map-02");
+        assertThat(room.settings().mapName()).isEqualTo("Breakable Walls");
+        assertThat(room.map()[6][8]).isEqualTo(64); // goal tile of map-02
+        assertThat(room.players()).extracting(p -> p.x() + "," + p.y()).containsExactly("0,0", "15,0");
+        assertThat(roomService.getRoom(code).getBoard().getMovableBlocks()).isNotEmpty();
+    }
+
+    @Test
+    void unknownMapIsRejectedAndNothingChanges() {
+        String code = roomService.createRoom(1L, null).code();
+
+        assertThatThrownBy(() -> roomService.updateSettings(code, 1L, new RoomSettingsRequest(3, null, "nope")))
+                .isInstanceOf(ProjectException.class);
+        assertThat(roomService.getRoomInfo(code).settings().maxPlayers()).isEqualTo(4);
+        assertThat(roomService.getRoomInfo(code).settings().mapId()).isEqualTo("map-01");
+    }
+
+    @Test
+    void guestCannotChangeMap() {
+        String code = roomService.createRoom(1L, null).code();
+        roomService.joinRoom(code, 2L);
+
+        assertThatThrownBy(() -> roomService.updateSettings(code, 2L, new RoomSettingsRequest(null, null, "map-03")))
+                .isInstanceOf(ProjectException.class);
     }
 }

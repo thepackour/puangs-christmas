@@ -77,7 +77,7 @@ public record RoomSnapshotPayload(
                 .toList();
 
         return new RoomSnapshotPayload(RoomResponse.toUnsigned(board.getMap()), players, movableBlocks,
-                room.getStatus(), lobby.getHostId(), RoomResponse.SettingsResponse.from(room.getSettings()),
+                room.getStatus(), lobby.getHostId(), RoomResponse.SettingsResponse.from(room),
                 roundInfo(room));
     }
 

@@ -1,5 +1,6 @@
 package com.puang.domain.room.model;
 
+import com.puang.domain.map.model.GameMap;
 import lombok.Builder;
 import lombok.Getter;
 
@@ -24,6 +25,8 @@ public class GameRoom {
     private final RoundState roundState = new RoundState();
     private RoomStatus status = RoomStatus.WAITING;
     private RoomSettings settings;
+    /** The premade map picked in settings, or null for a blank map (tests, maps missing). */
+    private GameMap gameMap;
 
     @Builder
     public GameRoom(String code, byte[][] map, RoomSettings settings) {
@@ -54,6 +57,14 @@ public class GameRoom {
         this.settings = settings;
     }
 
+    /** Loads a premade map and moves every member to that map's spawn point of their slot. */
+    public void changeMap(GameMap gameMap) {
+        this.gameMap = gameMap;
+        this.settings = settings.withMapId(gameMap.id());
+        board.loadMap(gameMap);
+        lobby.getMembers().forEach(m -> board.placeAtSpawn(m.userId(), m.colorIndex()));
+    }
+
     /** Starts the game: clears ready and resets the round state (round 0, block moves refilled). */
     public void start() {
         status = RoomStatus.PLAYING;
@@ -77,12 +88,18 @@ public class GameRoom {
      *
      * @param maxPlayers       2 to {@link #MAX_PLAYERS_LIMIT} (4, one per map corner)
      * @param roundTimeSeconds time limit of one round in seconds (moves only, the thinking time is extra)
+     * @param mapId            id of the premade map (see MapRepository), null for a blank map
      */
-    public record RoomSettings(int maxPlayers, int roundTimeSeconds) {
+    public record RoomSettings(int maxPlayers, int roundTimeSeconds, String mapId) {
         public static final int MIN_PLAYERS_LIMIT = 2;
         public static final int MAX_PLAYERS_LIMIT = Lobby.SLOT_COUNT;
         public static final int MIN_ROUND_TIME = 10;
         public static final int MAX_ROUND_TIME = 120;
-        public static final RoomSettings DEFAULT = new RoomSettings(4, 30);
+        /** mapId null: RoomService fills in the default map when it creates the room. */
+        public static final RoomSettings DEFAULT = new RoomSettings(4, 30, null);
+
+        public RoomSettings withMapId(String mapId) {
+            return new RoomSettings(maxPlayers, roundTimeSeconds, mapId);
+        }
     }
 }

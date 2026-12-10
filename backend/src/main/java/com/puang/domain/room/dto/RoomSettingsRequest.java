@@ -10,14 +10,20 @@ import jakarta.validation.constraints.Min;
  */
 public record RoomSettingsRequest(
         @Min(RoomSettings.MIN_PLAYERS_LIMIT) @Max(RoomSettings.MAX_PLAYERS_LIMIT) Integer maxPlayers,
-        @Min(RoomSettings.MIN_ROUND_TIME) @Max(RoomSettings.MAX_ROUND_TIME) Integer roundTimeSeconds
+        @Min(RoomSettings.MIN_ROUND_TIME) @Max(RoomSettings.MAX_ROUND_TIME) Integer roundTimeSeconds,
+        String mapId
 ) {
+
+    public RoomSettingsRequest(Integer maxPlayers, Integer roundTimeSeconds) {
+        this(maxPlayers, roundTimeSeconds, null);
+    }
 
     /** Fills missing fields from {@code base}. */
     public RoomSettings applyTo(RoomSettings base) {
         return new RoomSettings(
                 maxPlayers != null ? maxPlayers : base.maxPlayers(),
-                roundTimeSeconds != null ? roundTimeSeconds : base.roundTimeSeconds()
+                roundTimeSeconds != null ? roundTimeSeconds : base.roundTimeSeconds(),
+                mapId != null ? mapId : base.mapId()
         );
     }
 }
