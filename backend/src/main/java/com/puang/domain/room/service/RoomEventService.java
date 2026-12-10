@@ -24,11 +24,14 @@ public class RoomEventService {
 
     public SseEmitter subscribe(String roomCode, Long userId) {
         GameRoom room = roomService.getRoom(roomCode);
-        if (!room.getPlayers().containsKey(userId)) {
-            throw new ProjectException(RoomErrorCode.NOT_ROOM_MEMBER);
+        GameEvent snapshot;
+        synchronized (room) {
+            if (!room.getLobby().isMember(userId)) {
+                throw new ProjectException(RoomErrorCode.NOT_ROOM_MEMBER);
+            }
+            snapshot = GameEvent.of(
+                    GameEventType.SNAPSHOT, room.getCode(), room.getRoundState().getNumber(), RoomSnapshotPayload.from(room));
         }
-        GameEvent snapshot = GameEvent.of(
-                GameEventType.SNAPSHOT, roomCode, room.getRound(), RoomSnapshotPayload.from(room));
-        return sseHub.subscribe(roomCode, userId, snapshot);
+        return sseHub.subscribe(room.getCode(), userId, snapshot);
     }
 }

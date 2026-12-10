@@ -1,61 +1,88 @@
 package com.puang.domain.room.model;
 
-
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
 import lombok.Builder;
 import lombok.Getter;
 
+/**
+ * One game room in memory. Holds the room's code, status and settings, and three parts:
+ * <ul>
+ *   <li>{@link Lobby}: members, host, color slots, ready</li>
+ *   <li>{@link Board}: map tiles, player positions, movable blocks</li>
+ *   <li>{@link RoundState}: round number, deadlines, who acted, block moves left</li>
+ * </ul>
+ * Methods here only do what touches more than one part (join, leave, start).
+ *
+ * <p>The room object is also the lock: services change a room and its parts only inside
+ * {@code synchronized (room)}, so none of these classes lock by themselves.
+ */
 @Getter
 public class GameRoom {
 
-    public static final int MAP_SIZE = 16;
-
     private final String code;
-    private final byte[][] map;
-    private final Map<Long, RoomPlayer> players;
-    private final List<MovableBlock> movableBlocks;
-    private int round;
+    private final Lobby lobby = new Lobby();
+    private final Board board;
+    private final RoundState roundState = new RoundState();
+    private RoomStatus status = RoomStatus.WAITING;
+    private RoomSettings settings;
 
     @Builder
-    public GameRoom(String code, byte[][] map) {
+    public GameRoom(String code, byte[][] map, RoomSettings settings) {
         this.code = code;
-        this.map = (map != null) ? map : new byte[MAP_SIZE][MAP_SIZE];
-        this.players = new ConcurrentHashMap<>();
-        this.movableBlocks = new CopyOnWriteArrayList<>();
-        this.round = 1;
+        this.board = new Board(map);
+        this.settings = (settings != null) ? settings : RoomSettings.DEFAULT;
     }
 
-    public void nextRound() {
-        this.round++;
+    /** Adds a member to the lobby and puts them on their spawn corner. */
+    public RoomMember join(Long userId, String nickname) {
+        RoomMember member = lobby.join(userId, nickname);
+        board.placeAtSpawn(userId, member.colorIndex());
+        return member;
     }
 
-    public void addPlayer(RoomPlayer player) {
-        this.players.put(player.userId(), player);
+    /** Removes a member from the lobby, the board and the round. */
+    public void leave(Long userId) {
+        lobby.leave(userId);
+        board.removePlayer(userId);
+        roundState.remove(userId);
     }
 
-    public void removePlayer(Long userId) {
-        this.players.remove(userId);
+    public boolean isFull() {
+        return lobby.size() >= settings.maxPlayers();
+    }
+
+    public void changeSettings(RoomSettings settings) {
+        this.settings = settings;
+    }
+
+    /** Starts the game: clears ready and resets the round state (round 0, block moves refilled). */
+    public void start() {
+        status = RoomStatus.PLAYING;
+        lobby.clearReady();
+        roundState.reset(lobby.getMemberIds());
+    }
+
+    public void end() {
+        status = RoomStatus.ENDED;
+    }
+
+    public enum RoomStatus {
+        /** In the waiting room. Players can join, ready up and change settings. */
+        WAITING,
+        PLAYING,
+        ENDED
     }
 
     /**
-     * In-memory player state inside a room (userId, position, score, etc.).
-     * Adjust fields as your team finalizes game rules.
+     * Room settings chosen by the host.
+     *
+     * @param maxPlayers       2 to {@link #MAX_PLAYERS_LIMIT} (4, one per map corner)
+     * @param roundTimeSeconds time limit of one round in seconds (moves only, the thinking time is extra)
      */
-    public record RoomPlayer(
-            Long userId,
-            int x,
-            int y
-    ) {}
-
-    /**
-     * In-memory movable block state (e.g., color blocks on the 16x16 map).
-     */
-    public record MovableBlock(
-            int x,
-            int y,
-            byte colorId
-    ) {}
+    public record RoomSettings(int maxPlayers, int roundTimeSeconds) {
+        public static final int MIN_PLAYERS_LIMIT = 2;
+        public static final int MAX_PLAYERS_LIMIT = Lobby.SLOT_COUNT;
+        public static final int MIN_ROUND_TIME = 10;
+        public static final int MAX_ROUND_TIME = 120;
+        public static final RoomSettings DEFAULT = new RoomSettings(4, 30);
+    }
 }

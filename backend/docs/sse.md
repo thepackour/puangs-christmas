@@ -52,15 +52,17 @@ Positions are `{"x":..,"y":..}` with (0,0) at the top-left.
 
 | type | payload | 언제 / When |
 |---|---|---|
-| `SNAPSHOT` | `map[y][x]`(0~255), `players[{userId,x,y}]`, `movableBlocks[{id,x,y}]` | 연결 직후 / Right after connecting |
-| `PLAYER_JOINED` | `userId`, `position` | 누가 방에 들어옴 / Someone joined |
-| `PLAYER_LEFT` | `userId` | 누가 나감 / Someone left |
+| `SNAPSHOT` | `map[y][x]`(0~255), `players[{userId,x,y,nickname,colorIndex,ready}]`, `movableBlocks[{id,x,y}]`, `status`, `hostId`, `settings{maxPlayers,roundTimeSeconds}`, `round{number,thinkingEndsAt,moveDeadline,actedUserIds,blockMovesLeft}`(게임 중일 때만, 아니면 null / only while playing, else null) | 연결 직후 / Right after connecting |
+| `PLAYER_JOINED` | `userId`, `position`, `nickname`, `colorIndex`(0~3, 스폰 모서리와 같음 / same as spawn corner) | 누가 방에 들어옴 / Someone joined |
+| `PLAYER_LEFT` | `userId`, `hostId`(나간 뒤 방장 / host after the leave) | 누가 나감 / Someone left |
+| `PLAYER_READY` | `userId`, `ready` | 대기실에서 준비·취소 / Ready or cancel in the waiting room |
+| `ROOM_SETTINGS_CHANGED` | `maxPlayers`, `roundTimeSeconds` | 방장이 설정 변경 / The host changed settings |
 | `GAME_STARTED` | `state` (SNAPSHOT payload와 같음 / same as SNAPSHOT payload) | 게임 시작 / Game started |
 | `ROUND_STARTED` | `thinkingEndsAt`, `moveDeadline` (epoch ms) | 라운드 시작. 생각 시간 끝 이후 이동 가능 / Round start; moves allowed after thinking time |
 | `PLAYER_MOVED` | `userId`, `from`, `to` | 플레이어 이동 / A player moved |
 | `BLOCK_MOVED` | `blockId`, `from`, `to`, `movedBy`, `remainingBlockMoves` | movable 블록 이동 / A movable block moved |
 | `ROUND_ENDED` | `notMoved[userId]` | 라운드 끝 / Round ended |
-| `GAME_ENDED` | `winnerIds[userId]` | 게임 끝. 이후 서버가 연결을 닫음 / Game over; the server then closes the stream |
+| `GAME_ENDED` | `winnerIds[userId]` (지금은 항상 1명 / always one for now) | 게임 끝. 결과 화면을 위해 연결은 유지, 나가기 시 정리 / Game over; the stream stays open for the result screen and is cleaned up on leave |
 
 `map`의 칸 값은 `maps/README.md`의 칸 바이트 정의를 따름.  
 Tile values in `map` follow the byte definitions in `maps/README.md`.
@@ -98,8 +100,39 @@ Payload classes are in `domain/room/dto/event`.
   SSE responses complete in an async dispatch, so `SecurityConfig` skips auth for `ASYNC` and `ERROR` dispatches (the JWT was already checked on the original request).
 - 응답에 `X-Accel-Buffering: no`를 넣어서 nginx 설정을 바꾸지 않아도 이벤트가 바로 전달됨.  
   The response sets `X-Accel-Buffering: no`, so nginx forwards events immediately without config changes.
-- 미정: 시간 내 미이동 처리, 같은 라운드 동시 골인 시 승자. 그래서 `GAME_ENDED`는 승자 목록으로 둠.  
-  Undecided: what happens to players who do not move in time, and who wins when several reach the goal in the same round. That is why `GAME_ENDED` carries a list of winners.
+- 승자: 서버에 먼저 도착해 골 칸에서 멈춘 1명. 그 즉시 게임이 끝남. `GAME_ENDED`는 나중에 공동 승리 등을 넣을 수 있게 목록으로 둠.  
+  Winner: the first player whose move reaches the server and ends on a goal tile. The game ends right away. `GAME_ENDED` keeps a list so a shared win can be added later.
+- 미정: 시간 안에 이동하지 않은 플레이어 처리. 지금은 그 라운드를 건너뛰고 `ROUND_ENDED.notMoved`에만 넣음.  
+  Undecided: players who do not move in time. For now they just skip the round and are listed in `ROUND_ENDED.notMoved`.
+
+## 라운드 진행 / Round flow
+
+`domain/room/service/RoundService`
+
+1. 방장이 시작 → `GAME_STARTED` → 바로 `ROUND_STARTED`(1라운드). 대기실에서는 `round`가 0.  
+   Host starts → `GAME_STARTED` → `ROUND_STARTED` for round 1 right away. `round` is 0 in the waiting room.
+2. 생각 시간 5초(`thinkingEndsAt`) 동안 행동 요청은 `ROOM4096`으로 거절.  
+   Actions during the 5-second thinking time are rejected with `ROOM4096`.
+3. 이동 시간(방 설정 라운드 시간) 동안 플레이어당 1번 행동: 자기 이동 또는 movable 블록 이동. 두 번째는 `ROOM4097`.  
+   During the move time (room round time), each player acts once: move self or a movable block. A second action gets `ROOM4097`.
+4. movable 블록 이동은 플레이어당 한 게임에 2번. 다 쓰면 `ROOM4098`.  
+   Each player can move blocks twice per game. After that, `ROOM4098`.
+5. 전원 행동 또는 `moveDeadline` 도달 → `ROUND_ENDED` → 다음 `ROUND_STARTED`. 게임 중 누가 나가면 남은 사람 기준으로 다시 판단.  
+   Everyone acted or `moveDeadline` passed → `ROUND_ENDED` → next `ROUND_STARTED`. If someone leaves mid-game, it is checked again for those left.
+6. 골 칸(상위 4비트 `0100`)에서 멈추면 `GAME_ENDED`.  
+   Stopping on a goal tile (upper 4 bits `0100`) sends `GAME_ENDED`.
+
+이동 코드에서 쓰는 법 / How the move code uses it:
+
+```java
+MoveResponse res = roundService.act(roomCode, userId, ActionType.MOVE_SELF, () -> {
+    // 미끄러짐 계산, room 좌표 갱신, PLAYER_MOVED 전송 / slide, update room positions, send PLAYER_MOVED
+    return response;
+});
+```
+
+`act`는 방 잠금 안에서 검사 → 이동 → 행동 처리 → 골인/라운드 종료 확인을 한 번에 함. 이동 중 예외가 나면 행동 기회는 그대로 남음.  
+`act` checks, runs the move, records the action, and checks goal/round end under the room lock. If the move throws, the player keeps their action.
 
 ## 앱에서 받기 / Receiving in the app
 
@@ -126,5 +159,5 @@ client.connect(roomCode) { tokenStore.accessToken }.collect { update ->
 
 - 화면을 벗어나면 collect를 취소하면 연결이 닫힘(viewModelScope 등에서 collect).  
   Cancelling the collector closes the connection (collect in viewModelScope or similar).
-- SNAPSHOT에는 아직 라운드 진행 단계·마감 시각이 없음. 라운드 중 재연결하면 다음 ROUND_STARTED까지 `phase`가 정확하지 않을 수 있음.  
-  SNAPSHOT does not carry the round phase or deadlines yet, so after reconnecting mid-round `phase` may be off until the next ROUND_STARTED.
+- SNAPSHOT의 `round`로 라운드 중 재연결해도 마감 시각을 알 수 있음. 앱의 `RoomState`는 아직 이 필드를 안 읽음.  
+  SNAPSHOT's `round` gives the deadlines after a mid-round reconnect. The app's `RoomState` does not read this field yet.

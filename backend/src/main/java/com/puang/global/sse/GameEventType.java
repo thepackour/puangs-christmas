@@ -9,6 +9,10 @@ public enum GameEventType {
     SNAPSHOT,
     PLAYER_JOINED,
     PLAYER_LEFT,
+    /** A player pressed or cancelled ready in the waiting room. */
+    PLAYER_READY,
+    /** The host changed max players or round time. */
+    ROOM_SETTINGS_CHANGED,
     GAME_STARTED,
     ROUND_STARTED,
     PLAYER_MOVED,
