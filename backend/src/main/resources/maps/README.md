@@ -13,6 +13,8 @@ Fixed 16×16 maps that the server loads when a game starts. Maps are pre-made, n
   Start positions of players 1-4.
 - `movableBlocks`: 움직이는 블록 시작 좌표. 칸 값이 아니라 `GameRoom`에서 따로 관리함(`tiles`의 해당 칸은 0).  
   Start positions of movable blocks. They are kept separately in `GameRoom`, not in `tiles` (the tile there is 0).
+- `name`: 앱 대기실 맵 선택에 그대로 보이는 이름이라 영어로 씀.  
+  Name shown in the app's map picker, so it is in English.
 - 왼쪽 위가 (0,0). x는 오른쪽, y는 아래쪽으로 증가함.  
   (0,0) is the top-left corner. x grows to the right, y grows downward.
 
@@ -41,7 +43,7 @@ Preview-only symbols: `1`-`4` start positions, `M` movable block. `#` in the pre
 최소 이동 횟수는 리코셰 규칙(벽·블록·맵 끝에 부딪힐 때까지 미끄러짐)으로 계산함. 다른 플레이어와 블록은 안 움직인다고 가정함. 세 맵 모두 180도 회전 대칭이라 네 명의 거리 차이가 1 이하임.  
 Minimum moves are computed with Ricochet-style sliding (a player slides until it hits a wall, a block, or the map edge), assuming other players and blocks do not move. All three maps are 180° rotationally symmetric, so the four players' distances differ by at most 1.
 
-### map-01: 연습 맵
+### map-01: 연습 맵 / Practice
 
 최소 이동 / Min moves: P1 5, P2 5, P3 6, P4 6 · 움직이는 블록 / Movable blocks: 4
 
@@ -64,7 +66,7 @@ Minimum moves are computed with Ricochet-style sliding (a player slides until it
 3 . X . . . . . . . . . . . . 4
 ```
 
-### map-02: 부서지는 벽 맵
+### map-02: 부서지는 벽 맵 / Breakable Walls
 
 최소 이동 / Min moves: P1 6, P2 6, P3 6, P4 6 · 움직이는 블록 / Movable blocks: 4
 
@@ -87,7 +89,7 @@ b . . . t . . . . . . . . M . b
 3 . . . b # . . . . . . . . . 4
 ```
 
-### map-03: 숲 맵
+### map-03: 숲 맵 / Forest
 
 최소 이동 / Min moves: P1 5, P2 6, P3 5, P4 6 · 움직이는 블록 / Movable blocks: 4
 

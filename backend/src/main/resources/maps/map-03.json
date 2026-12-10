@@ -1,6 +1,6 @@
 {
   "id": "map-03",
-  "name": "숲 맵",
+  "name": "Forest",
   "width": 16,
   "height": 16,
   "goal": { "x": 7, "y": 6 },

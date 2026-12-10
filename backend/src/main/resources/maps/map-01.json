@@ -1,6 +1,6 @@
 {
   "id": "map-01",
-  "name": "연습 맵",
+  "name": "Practice",
   "width": 16,
   "height": 16,
   "goal": { "x": 6, "y": 6 },

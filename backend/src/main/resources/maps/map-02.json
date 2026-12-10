@@ -1,6 +1,6 @@
 {
   "id": "map-02",
-  "name": "부서지는 벽 맵",
+  "name": "Breakable Walls",
   "width": 16,
   "height": 16,
   "goal": { "x": 8, "y": 6 },
