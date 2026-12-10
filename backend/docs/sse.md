@@ -1,0 +1,163 @@
+# SSE 실시간 이벤트 / SSE real-time events
+
+방 안의 변화(입장, 이동, 라운드 등)를 서버가 앱으로 바로 보내는 통로임. 앱 → 서버 요청은 전부 REST, 서버 → 앱은 SSE만 씀.  
+The channel the server uses to push room changes (joins, moves, rounds, ...) to the app. App → server requests are REST; server → app is SSE only.
+
+## 연결 / Connecting
+
+```
+GET /api/rooms/{code}/events
+Authorization: Bearer <accessToken>
+Accept: text/event-stream
+```
+
+- 그 방 참가자만 연결 가능함. 연결 전에 실패하면 일반 `ApiResponse` JSON이 옴.  
+  Only players in the room can connect. Failures before the stream opens return a normal `ApiResponse` JSON.
+
+  | 상태 / Status | code | 의미 / Meaning |
+  |---|---|---|
+  | 401 | AUTH401 / AUTH4011 / AUTH4012 | 토큰 없음·잘못됨·만료 / Missing, invalid or expired token |
+  | 403 | ROOM403 | 방 참가자가 아님 / Not a player in this room |
+  | 404 | ROOM404 | 방 없음 / Room not found |
+
+- 한 사람당 방 하나에 연결 하나만 유지함. 다시 연결하면 이전 연결은 서버가 닫음.  
+  One connection per user per room. A new connection closes the previous one.
+- **연결(재연결 포함) 직후 첫 이벤트는 항상 `SNAPSHOT`임.** 앱은 이걸로 화면 전체를 다시 그리면 됨. 놓친 이벤트를 다시 보내 주지는 않으므로 `Last-Event-ID`는 안 써도 됨.  
+  **The first event after (re)connecting is always `SNAPSHOT`.** Redraw everything from it. Missed events are not replayed, so `Last-Event-ID` is not needed.
+- 서버가 15초마다 `:ping` 주석 줄을 보냄. 앱의 read timeout은 60초 정도로 두고, 끊기면 앱이 다시 연결해야 함(okhttp-sse는 자동 재연결 없음).  
+  The server sends a `:ping` comment every 15 seconds. Use a read timeout of about 60 seconds, and reconnect from the app when the stream drops (okhttp-sse does not reconnect by itself).
+- 연결은 최대 60분 유지됨. 끝나면 다시 연결하면 됨.  
+  A connection lasts up to 60 minutes; reconnect after that.
+
+## 이벤트 형식 / Event format
+
+```
+id:7
+event:PLAYER_MOVED
+data:{"type":"PLAYER_MOVED","roomCode":"AB12CD","round":3,"serverTime":1765080000000,"payload":{...}}
+```
+
+| 필드 / Field | 설명 / Description |
+|---|---|
+| `id` | 방마다 1씩 증가하는 번호 / Increases by one per event in a room |
+| `event` / `type` | 이벤트 종류 / Event type |
+| `round` | 이벤트가 만들어질 때의 라운드 / Round when the event was made |
+| `serverTime` | 서버 시각(epoch ms). 앱 카운트다운 보정용 / Server clock in epoch ms, for correcting countdowns |
+| `payload` | 종류별 데이터 / Type-specific data |
+
+좌표는 `{"x":..,"y":..}`, 왼쪽 위가 (0,0)임.  
+Positions are `{"x":..,"y":..}` with (0,0) at the top-left.
+
+## 이벤트 종류 / Event types
+
+| type | payload | 언제 / When |
+|---|---|---|
+| `SNAPSHOT` | `map[y][x]`(0~255), `players[{userId,x,y,nickname,colorIndex,ready}]`, `movableBlocks[{id,x,y}]`, `status`, `hostId`, `settings{maxPlayers,roundTimeSeconds}`, `round{number,thinkingEndsAt,moveDeadline,actedUserIds,blockMovesLeft}`(게임 중일 때만, 아니면 null / only while playing, else null) | 연결 직후 / Right after connecting |
+| `PLAYER_JOINED` | `userId`, `position`, `nickname`, `colorIndex`(0~3, 스폰 모서리와 같음 / same as spawn corner) | 누가 방에 들어옴 / Someone joined |
+| `PLAYER_LEFT` | `userId`, `hostId`(나간 뒤 방장 / host after the leave) | 누가 나감 / Someone left |
+| `PLAYER_READY` | `userId`, `ready` | 대기실에서 준비·취소 / Ready or cancel in the waiting room |
+| `ROOM_SETTINGS_CHANGED` | `maxPlayers`, `roundTimeSeconds` | 방장이 설정 변경 / The host changed settings |
+| `GAME_STARTED` | `state` (SNAPSHOT payload와 같음 / same as SNAPSHOT payload) | 게임 시작 / Game started |
+| `ROUND_STARTED` | `thinkingEndsAt`, `moveDeadline` (epoch ms) | 라운드 시작. 생각 시간 끝 이후 이동 가능 / Round start; moves allowed after thinking time |
+| `PLAYER_MOVED` | `userId`, `from`, `to` | 플레이어 이동 / A player moved |
+| `BLOCK_MOVED` | `blockId`, `from`, `to`, `movedBy`, `remainingBlockMoves` | movable 블록 이동 / A movable block moved |
+| `ROUND_ENDED` | `notMoved[userId]` | 라운드 끝 / Round ended |
+| `GAME_ENDED` | `winnerIds[userId]` (지금은 항상 1명 / always one for now) | 게임 끝. 결과 화면을 위해 연결은 유지, 나가기 시 정리 / Game over; the stream stays open for the result screen and is cleaned up on leave |
+
+`map`의 칸 값은 `maps/README.md`의 칸 바이트 정의를 따름.  
+Tile values in `map` follow the byte definitions in `maps/README.md`.
+
+## 서버에서 이벤트 보내기 / Sending events from the server
+
+`SseHub`를 주입받아 한 줄로 보냄. 전송은 별도 `sse-sender` 스레드에서 하므로 게임 로직(WorldWorker)이 기다리지 않음.  
+Inject `SseHub` and send in one line. Sending runs on a separate `sse-sender` thread, so game logic (WorldWorker) never waits.
+
+```java
+sseHub.sendToRoom(GameEvent.of(GameEventType.PLAYER_MOVED, room.getCode(), room.getRound(),
+        new PlayerMovedPayload(userId, new Position(fromX, fromY), new Position(toX, toY))));
+
+sseHub.sendToUser(userId, event);       // 한 명에게만 / to one user
+sseHub.disconnect(roomCode, userId);    // 방 나갈 때 / when a user leaves
+sseHub.closeRoom(roomCode);             // 게임 끝·방 삭제 시 / after GAME_ENDED or room deletion
+```
+
+payload 클래스는 `domain/room/dto/event`에 있음.  
+Payload classes are in `domain/room/dto/event`.
+
+## 코드 위치 / Code layout
+
+| 파일 / File | 역할 / Role |
+|---|---|
+| `global/sse/SseHub` | 연결 보관, 전송, 하트비트 / Keeps connections, sends events, heartbeat |
+| `global/sse/GameEvent`, `GameEventType` | 이벤트 공통 형식 / Common event format |
+| `domain/room/controller/RoomEventController` | `GET /api/rooms/{code}/events` |
+| `domain/room/service/RoomEventService` | 참가자 확인 + SNAPSHOT 만들기 / Membership check and SNAPSHOT |
+| `domain/room/dto/event/*` | 이벤트별 payload / Per-event payloads |
+
+## 참고 / Notes
+
+- SSE 응답은 비동기 디스패치에서 끝나서 `SecurityConfig`에서 `ASYNC`, `ERROR` 디스패치는 인증 검사를 건너뜀(요청 처음에 이미 JWT 검사함).  
+  SSE responses complete in an async dispatch, so `SecurityConfig` skips auth for `ASYNC` and `ERROR` dispatches (the JWT was already checked on the original request).
+- 응답에 `X-Accel-Buffering: no`를 넣어서 nginx 설정을 바꾸지 않아도 이벤트가 바로 전달됨.  
+  The response sets `X-Accel-Buffering: no`, so nginx forwards events immediately without config changes.
+- 승자: 서버에 먼저 도착해 골 칸에서 멈춘 1명. 그 즉시 게임이 끝남. `GAME_ENDED`는 나중에 공동 승리 등을 넣을 수 있게 목록으로 둠.  
+  Winner: the first player whose move reaches the server and ends on a goal tile. The game ends right away. `GAME_ENDED` keeps a list so a shared win can be added later.
+- 미정: 시간 안에 이동하지 않은 플레이어 처리. 지금은 그 라운드를 건너뛰고 `ROUND_ENDED.notMoved`에만 넣음.  
+  Undecided: players who do not move in time. For now they just skip the round and are listed in `ROUND_ENDED.notMoved`.
+
+## 라운드 진행 / Round flow
+
+`domain/room/service/RoundService`
+
+1. 방장이 시작 → `GAME_STARTED` → 바로 `ROUND_STARTED`(1라운드). 대기실에서는 `round`가 0.  
+   Host starts → `GAME_STARTED` → `ROUND_STARTED` for round 1 right away. `round` is 0 in the waiting room.
+2. 생각 시간 5초(`thinkingEndsAt`) 동안 행동 요청은 `ROOM4096`으로 거절.  
+   Actions during the 5-second thinking time are rejected with `ROOM4096`.
+3. 이동 시간(방 설정 라운드 시간) 동안 플레이어당 1번 행동: 자기 이동 또는 movable 블록 이동. 두 번째는 `ROOM4097`.  
+   During the move time (room round time), each player acts once: move self or a movable block. A second action gets `ROOM4097`.
+4. movable 블록 이동은 플레이어당 한 게임에 2번. 다 쓰면 `ROOM4098`.  
+   Each player can move blocks twice per game. After that, `ROOM4098`.
+5. 전원 행동 또는 `moveDeadline` 도달 → `ROUND_ENDED` → 다음 `ROUND_STARTED`. 게임 중 누가 나가면 남은 사람 기준으로 다시 판단.  
+   Everyone acted or `moveDeadline` passed → `ROUND_ENDED` → next `ROUND_STARTED`. If someone leaves mid-game, it is checked again for those left.
+6. 골 칸(상위 4비트 `0100`)에서 멈추면 `GAME_ENDED`.  
+   Stopping on a goal tile (upper 4 bits `0100`) sends `GAME_ENDED`.
+
+이동 코드에서 쓰는 법 / How the move code uses it:
+
+```java
+MoveResponse res = roundService.act(roomCode, userId, ActionType.MOVE_SELF, () -> {
+    // 미끄러짐 계산, room 좌표 갱신, PLAYER_MOVED 전송 / slide, update room positions, send PLAYER_MOVED
+    return response;
+});
+```
+
+`act`는 방 잠금 안에서 검사 → 이동 → 행동 처리 → 골인/라운드 종료 확인을 한 번에 함. 이동 중 예외가 나면 행동 기회는 그대로 남음.  
+`act` checks, runs the move, records the action, and checks goal/round end under the room lock. If the move throws, the player keeps their action.
+
+## 앱에서 받기 / Receiving in the app
+
+`frontend/app/src/main/java/com/puang/app/data/realtime/`
+
+| 파일 / File | 역할 / Role |
+|---|---|
+| `RoomEventsClient` | okhttp-sse로 연결, 끊기면 1·2·4·8·10초 간격으로 재연결, 401/403/404면 중단 / Connects with okhttp-sse, retries after 1, 2, 4, 8, 10 s, stops on 401/403/404 |
+| `GameEvents` | 이벤트 JSON 모델과 파싱 / Event JSON models and parsing |
+| `RoomState` | 이벤트를 차례로 적용한 방 상태(화면이 그대로 그리면 됨) / Room state built from events, ready for the screen |
+
+```kotlin
+val client = RoomEventsClient()
+var state = RoomState()
+
+client.connect(roomCode) { tokenStore.accessToken }.collect { update ->
+    when (update) {
+        is RoomStreamUpdate.Event -> state = state.reduce(update.event)
+        is RoomStreamUpdate.Rejected -> { /* leave the room or log in again */ }
+        RoomStreamUpdate.Connected, is RoomStreamUpdate.Reconnecting -> Unit
+    }
+}
+```
+
+- 화면을 벗어나면 collect를 취소하면 연결이 닫힘(viewModelScope 등에서 collect).  
+  Cancelling the collector closes the connection (collect in viewModelScope or similar).
+- SNAPSHOT의 `round`로 라운드 중 재연결해도 마감 시각을 알 수 있음. 앱의 `RoomState`는 아직 이 필드를 안 읽음.  
+  SNAPSHOT's `round` gives the deadlines after a mid-round reconnect. The app's `RoomState` does not read this field yet.
