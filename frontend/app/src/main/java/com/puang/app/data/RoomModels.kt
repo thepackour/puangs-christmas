@@ -12,6 +12,8 @@ import kotlinx.serialization.Serializable
 data class RoomSettingsRequest(
     val maxPlayers: Int? = null,
     val roundTimeSeconds: Int? = null,
+    /** Id from GET /api/maps, e.g. "map-01". */
+    val mapId: String? = null,
 )
 
 /** Body of PUT /api/rooms/{code}/ready. */
@@ -22,6 +24,9 @@ data class ReadyRequest(val ready: Boolean)
 data class RoomSettings(
     val maxPlayers: Int = DEFAULT_MAX_PLAYERS,
     val roundTimeSeconds: Int = DEFAULT_ROUND_TIME,
+    val mapId: String? = null,
+    /** English map name to show, null if the room has no premade map. */
+    val mapName: String? = null,
 ) {
     companion object {
         // Same limits as the server (GameRoom.RoomSettings).
@@ -54,4 +59,13 @@ data class RoomPlayer(
     val colorIndex: Int = 0,
     val ready: Boolean = false,
     val host: Boolean = false,
+)
+
+/** A premade map from GET /api/maps. */
+@Serializable
+data class MapInfo(
+    val id: String,
+    val name: String,
+    /** tiles[y][x], 0-255, for the small preview. */
+    val tiles: List<List<Int>> = emptyList(),
 )

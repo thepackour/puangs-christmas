@@ -28,6 +28,10 @@ class RoomRepository(
     suspend fun updateSettings(code: String, settings: RoomSettingsRequest): Result<RoomResponse> =
         call("Save settings") { api.updateSettings(it, code.normalized(), settings) }
 
+    /** Premade maps the host can pick. */
+    suspend fun getMaps(): Result<List<MapInfo>> =
+        call("Load maps") { api.getMaps(it) }
+
     suspend fun startGame(code: String): Result<Unit> =
         callNoResult("Start game") { api.startGame(it, code.normalized()) }
 
@@ -77,6 +81,7 @@ class RoomRepository(
         "ROOM4093" -> "Not everyone is ready yet."
         "ROOM4094" -> "Not enough players to start."
         "ROOM400" -> "Max players can't be lower than the players in the room."
+        "MAP400" -> "That map doesn't exist."
         "COMMON400" -> "Please check your input."
         else -> "$action failed. (HTTP $httpStatus)"
     }
