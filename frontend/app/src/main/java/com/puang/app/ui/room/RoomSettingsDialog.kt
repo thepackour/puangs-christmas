@@ -9,10 +9,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -28,13 +28,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.puang.app.data.MapInfo
 import com.puang.app.data.RoomSettings
 import com.puang.app.ui.theme.AppTheme
+import com.puang.app.ui.theme.LANDSCAPE_PREVIEW
 import kotlin.math.roundToInt
 
 private const val ROUND_TIME_STEP = 5
@@ -61,45 +62,52 @@ fun RoomSettingsDialog(
         onDismissRequest = onDismiss,
         title = { Text("Room Settings") },
         text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                Text("Map", style = MaterialTheme.typography.titleSmall)
-                Spacer(Modifier.height(8.dp))
-                MapPicker(maps = maps, selectedId = mapId, onSelect = { mapId = it })
-
-                Spacer(Modifier.height(24.dp))
-                Text("Max players", style = MaterialTheme.typography.titleSmall)
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    OutlinedButton(onClick = { maxPlayers-- }, enabled = maxPlayers > minPlayers) { Text("-") }
-                    Text(
-                        text = "$maxPlayers",
-                        style = MaterialTheme.typography.headlineSmall,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.width(56.dp),
-                    )
-                    OutlinedButton(
-                        onClick = { maxPlayers++ },
-                        enabled = maxPlayers < RoomSettings.MAX_PLAYERS,
-                    ) { Text("+") }
+            // Landscape: map picker on the left, numbers on the right, so the dialog fits the short height.
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Map", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(8.dp))
+                    MapPicker(maps = maps, selectedId = mapId, onSelect = { mapId = it })
                 }
 
-                Spacer(Modifier.height(24.dp))
-                Text("Round time: ${roundTime}s", style = MaterialTheme.typography.titleSmall)
-                Slider(
-                    value = roundTime.toFloat(),
-                    onValueChange = { roundTime = (it / ROUND_TIME_STEP).roundToInt() * ROUND_TIME_STEP },
-                    valueRange = RoomSettings.MIN_ROUND_TIME.toFloat()..RoomSettings.MAX_ROUND_TIME.toFloat(),
-                    steps = (RoomSettings.MAX_ROUND_TIME - RoomSettings.MIN_ROUND_TIME) / ROUND_TIME_STEP - 1,
-                )
-                Text(
-                    text = "Time each player has to move in a round, after 5 seconds of thinking time.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Max players", style = MaterialTheme.typography.titleSmall)
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        OutlinedButton(onClick = { maxPlayers-- }, enabled = maxPlayers > minPlayers) { Text("-") }
+                        Text(
+                            text = "$maxPlayers",
+                            style = MaterialTheme.typography.headlineSmall,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.width(56.dp),
+                        )
+                        OutlinedButton(
+                            onClick = { maxPlayers++ },
+                            enabled = maxPlayers < RoomSettings.MAX_PLAYERS,
+                        ) { Text("+") }
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+                    Text("Round time: ${roundTime}s", style = MaterialTheme.typography.titleSmall)
+                    Slider(
+                        value = roundTime.toFloat(),
+                        onValueChange = { roundTime = (it / ROUND_TIME_STEP).roundToInt() * ROUND_TIME_STEP },
+                        valueRange = RoomSettings.MIN_ROUND_TIME.toFloat()..RoomSettings.MAX_ROUND_TIME.toFloat(),
+                        steps = (RoomSettings.MAX_ROUND_TIME - RoomSettings.MIN_ROUND_TIME) / ROUND_TIME_STEP - 1,
+                    )
+                    Text(
+                        text = "Time each player has to move in a round, after 5 seconds of thinking time.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         },
         confirmButton = {
@@ -162,7 +170,7 @@ private val previewMaps = listOf(
     MapInfo("map-02", "Breakable Walls", List(16) { y -> List(16) { x -> if ((x * y) % 9 == 1) 34 else 0 } }),
 )
 
-@Preview
+@Preview(device = LANDSCAPE_PREVIEW)
 @Composable
 private fun RoomSettingsDialogPreview() {
     AppTheme {
