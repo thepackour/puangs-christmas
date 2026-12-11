@@ -1,5 +1,6 @@
 package com.puang.domain.player.controller;
 
+import com.puang.domain.player.dto.BlockMoveResponse;
 import com.puang.domain.player.dto.MoveRequest;
 import com.puang.domain.player.dto.MoveResponse;
 import com.puang.domain.player.service.PlayerMoveService;
@@ -31,5 +32,20 @@ public class PlayerMoveController {
     ) {
         return ApiResponse.onSuccess(GeneralSuccessCode.OK,
                 playerMoveService.moveSelf(code, userId, request.direction()));
+    }
+
+    /**
+     * Slides movable block {@code blockId} (its index in the room). This is the caller's one action
+     * of the round, and uses one of their 2 block moves in this game.
+     */
+    @PostMapping("/blocks/{blockId}/move")
+    public ApiResponse<BlockMoveResponse> moveBlock(
+            @PathVariable String code,
+            @PathVariable int blockId,
+            @AuthenticationPrincipal Long userId,
+            @Valid @RequestBody MoveRequest request
+    ) {
+        return ApiResponse.onSuccess(GeneralSuccessCode.OK,
+                playerMoveService.moveBlock(code, userId, blockId, request.direction()));
     }
 }

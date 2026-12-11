@@ -1,6 +1,8 @@
 package com.puang.domain.player.service;
 
+import com.puang.domain.player.dto.BlockMoveResponse;
 import com.puang.domain.player.dto.MoveResponse;
+import com.puang.domain.room.dto.event.BlockMovedPayload;
 import com.puang.domain.room.dto.event.PlayerMovedPayload;
 import com.puang.domain.room.dto.event.Position;
 import com.puang.domain.room.dto.event.TileChange;
@@ -8,6 +10,7 @@ import com.puang.domain.room.exception.RoomErrorCode;
 import com.puang.domain.room.model.Board;
 import com.puang.domain.room.model.Direction;
 import com.puang.domain.room.model.GameRoom;
+import com.puang.domain.room.model.MovableBlock;
 import com.puang.domain.room.model.RoomPlayer;
 import com.puang.domain.room.model.SlideResult;
 import com.puang.domain.room.service.RoomService;
@@ -62,6 +65,39 @@ public class PlayerMoveService {
 
             return new MoveResponse(userId, direction, from, to, toPositions(slide.path()), hitWall,
                     board.isOnGoal(userId));
+        });
+    }
+
+    /**
+     * Slides a movable block like a player: it stops at walls, players and other blocks.
+     * Uses one of the caller's {@link com.puang.domain.room.model.RoundState#BLOCK_MOVES_PER_PLAYER}
+     * block moves per game. Sends BLOCK_MOVED.
+     */
+    public BlockMoveResponse moveBlock(String roomCode, Long userId, int blockId, Direction direction) {
+        GameRoom room = roomService.getRoom(roomCode);
+        return roundService.act(room.getCode(), userId, ActionType.MOVE_BLOCK, () -> {
+            Board board = room.getBoard();
+            MovableBlock block = board.getBlock(blockId);
+            if (block == null) {
+                throw new ProjectException(RoomErrorCode.BLOCK_NOT_FOUND);
+            }
+
+            SlideResult slide = board.slide(block.x(), block.y(), direction);
+            if (slide.isNoop()) {
+                throw new ProjectException(RoomErrorCode.CANNOT_MOVE);
+            }
+            board.moveBlock(blockId, slide.endX(), slide.endY());
+
+            // act() takes the block move after this returns, so count it here.
+            int remaining = room.getRoundState().getBlockMovesLeft(userId) - 1;
+            Position from = new Position(block.x(), block.y());
+            Position to = new Position(slide.endX(), slide.endY());
+            TileChange hitWall = toTileChange(slide.hitWall());
+            sseHub.sendToRoom(GameEvent.of(GameEventType.BLOCK_MOVED, room.getCode(),
+                    room.getRoundState().getNumber(),
+                    new BlockMovedPayload(blockId, from, to, userId, remaining, hitWall)));
+
+            return new BlockMoveResponse(blockId, direction, from, to, toPositions(slide.path()), hitWall, remaining);
         });
     }
 
