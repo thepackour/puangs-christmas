@@ -2,6 +2,7 @@ package com.puang.domain.room.model;
 
 import com.puang.domain.map.model.GameMap;
 import com.puang.global.util.TileCodec;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -84,6 +85,79 @@ public class Board {
     /** Tile at (x, y). Outside the map counts as a wall. */
     public byte tileAt(int x, int y) {
         return inBounds(x, y) ? map[y][x] : TileCodec.of(TileCodec.WALL, 0);
+    }
+
+    public void setTile(int x, int y, byte tile) {
+        map[y][x] = tile;
+    }
+
+    /** The movable block with this id (its index), or null. */
+    public MovableBlock getBlock(int blockId) {
+        return (blockId >= 0 && blockId < movableBlocks.size()) ? movableBlocks.get(blockId) : null;
+    }
+
+    /** Moves a block to (x, y), keeping its id and color. */
+    public void moveBlock(int blockId, int x, int y) {
+        MovableBlock b = movableBlocks.get(blockId);
+        movableBlocks.set(blockId, new MovableBlock(x, y, b.colorId()));
+    }
+
+    /** True if a player or a movable block stands on (x, y). */
+    public boolean isOccupied(int x, int y) {
+        for (RoomPlayer p : players.values()) {
+            if (p.x() == x && p.y() == y) {
+                return true;
+            }
+        }
+        for (MovableBlock b : movableBlocks) {
+            if (b.x() == x && b.y() == y) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Slides something from (x, y) in {@code dir} until it runs into something, Ricochet-style.
+     * Ported from the feat/#12 move code (Djarahi), now on the room's 16x16 map.
+     * <ul>
+     *   <li>Empty and goal tiles are passed through. A goal only counts if the slide stops on it.</li>
+     *   <li>Walls (0001), movable-block tiles (0011), the map edge, players and movable blocks stop it
+     *       on the cell before.</li>
+     *   <li>A breakable wall (0010) also stops it on the cell before and loses 1 durability;
+     *       at 0 it becomes empty. This changes the map.</li>
+     * </ul>
+     * Does not move anything itself except the breakable wall damage; the caller updates the
+     * position of the player or block.
+     */
+    public SlideResult slide(int x, int y, Direction dir) {
+        List<SlideResult.Cell> path = new ArrayList<>();
+        int curX = x;
+        int curY = y;
+        SlideResult.TileHit hit = null;
+        // A slide can't be longer than the map; the limit only guards against a bad map.
+        for (int step = 0; step < SIZE * SIZE; step++) {
+            int nextX = curX + dir.dx;
+            int nextY = curY + dir.dy;
+            if (!inBounds(nextX, nextY) || isOccupied(nextX, nextY)) {
+                break;
+            }
+            byte tile = map[nextY][nextX];
+            if (TileCodec.isBreakable(tile)) {
+                int durability = TileCodec.valueOf(tile) - 1;
+                byte after = durability <= 0 ? TileCodec.of(TileCodec.EMPTY, 0) : TileCodec.of(TileCodec.BREAKABLE, durability);
+                setTile(nextX, nextY, after);
+                hit = new SlideResult.TileHit(nextX, nextY, after & 0xFF);
+                break;
+            }
+            if (!TileCodec.isEmpty(tile) && !TileCodec.isGoal(tile)) {
+                break; // wall, movable-block tile or anything unknown
+            }
+            curX = nextX;
+            curY = nextY;
+            path.add(new SlideResult.Cell(curX, curY));
+        }
+        return new SlideResult(List.copyOf(path), curX, curY, hit);
     }
 
     /** True if the player stands on a goal tile. */
