@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import com.puang.app.data.RoomPlayer
 import com.puang.app.data.RoomSettings
 import com.puang.app.ui.theme.AppTheme
+import com.puang.app.ui.theme.LANDSCAPE_PREVIEW
 import com.puang.app.ui.theme.playerColor
 
 /**
@@ -55,46 +57,58 @@ fun WaitingRoomScreen(
     onDismissSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
+    // Landscape: room info and buttons on the left, player list on the right.
+    Row(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 16.dp),
+            .padding(horizontal = 24.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-        if (state.connection != ConnectionStatus.Connected) {
-            ConnectionBanner(state.connection)
-            Spacer(Modifier.height(12.dp))
-        }
-
-        RoomCodeCard(state.roomCode)
-        Spacer(Modifier.height(12.dp))
-        SettingsRow(state, onEditClick = onEditSettingsClick)
-        Spacer(Modifier.height(20.dp))
-
-        Text(
-            text = "Players (${state.players.size}/${state.settings.maxPlayers})",
-            style = MaterialTheme.typography.titleMedium,
-        )
-        Spacer(Modifier.height(8.dp))
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.weight(1f),
+        Column(
+            modifier = Modifier
+                .weight(0.45f)
+                .fillMaxHeight(),
         ) {
-            items(state.players, key = { it.userId }) { player ->
-                PlayerRow(player, isMe = player.userId == state.myUserId)
+            if (state.connection != ConnectionStatus.Connected) {
+                ConnectionBanner(state.connection)
+                Spacer(Modifier.height(8.dp))
             }
-            items(state.emptySlots) { EmptySlotRow() }
+            RoomCodeCard(state.roomCode)
+            Spacer(Modifier.height(12.dp))
+            SettingsRow(state, onEditClick = onEditSettingsClick)
+            Spacer(Modifier.weight(1f))
+            BottomButtons(state, onReadyClick, onStartClick, onLeaveClick)
         }
 
-        state.errorMessage?.let { message ->
+        Column(
+            modifier = Modifier
+                .weight(0.55f)
+                .fillMaxHeight(),
+        ) {
             Text(
-                text = message,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(vertical = 8.dp),
+                text = "Players (${state.players.size}/${state.settings.maxPlayers})",
+                style = MaterialTheme.typography.titleMedium,
             )
-        }
+            Spacer(Modifier.height(8.dp))
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                items(state.players, key = { it.userId }) { player ->
+                    PlayerRow(player, isMe = player.userId == state.myUserId)
+                }
+                items(state.emptySlots) { EmptySlotRow() }
+            }
 
-        BottomButtons(state, onReadyClick, onStartClick, onLeaveClick)
+            state.errorMessage?.let { message ->
+                Text(
+                    text = message,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
     }
 
     if (state.showSettingsDialog) {
@@ -134,7 +148,7 @@ private fun RoomCodeCard(code: String) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text("Room code", style = MaterialTheme.typography.labelMedium)
@@ -142,7 +156,7 @@ private fun RoomCodeCard(code: String) {
                     text = code,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 32.sp,
+                    fontSize = 28.sp,
                     letterSpacing = 4.sp,
                 )
             }
@@ -189,7 +203,7 @@ private fun PlayerRow(player: RoomPlayer, isMe: Boolean) {
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
             // Placeholder for the character asset: a dot in the player's color.
             Box(
@@ -227,7 +241,7 @@ private fun EmptySlotRow() {
         contentAlignment = Alignment.CenterStart,
         modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .height(44.dp)
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
             .padding(horizontal = 16.dp),
     ) {
@@ -239,6 +253,7 @@ private fun EmptySlotRow() {
     }
 }
 
+/** Leave on the left, Ready/Start on the right, side by side to save height in landscape. */
 @Composable
 private fun BottomButtons(
     state: WaitingRoomUiState,
@@ -247,47 +262,53 @@ private fun BottomButtons(
     onLeaveClick: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        Spacer(Modifier.height(8.dp))
-        if (state.isHost) {
-            if (!state.everyoneReady) {
-                Text(
-                    text = "Waiting for everyone to be ready",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .padding(bottom = 8.dp),
-                )
-            }
-            Button(
-                onClick = onStartClick,
-                enabled = state.canStart,
+        if (state.isHost && !state.everyoneReady) {
+            Text(
+                text = "Waiting for everyone to be ready",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-            ) {
-                LoadingText("Start Game", state.loading == RoomAction.Start)
-            }
-        } else {
-            Button(
-                onClick = onReadyClick,
-                enabled = state.loading == null && state.me != null,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-            ) {
-                LoadingText(if (state.isReady) "Cancel Ready" else "Ready", state.loading == RoomAction.Ready)
-            }
+                    .align(Alignment.End)
+                    .padding(bottom = 6.dp),
+            )
         }
-        Spacer(Modifier.height(8.dp))
-        OutlinedButton(
-            onClick = onLeaveClick,
-            enabled = state.loading != RoomAction.Leave,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp),
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            LoadingText("Leave Room", state.loading == RoomAction.Leave)
+            OutlinedButton(
+                onClick = onLeaveClick,
+                enabled = state.loading != RoomAction.Leave,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(52.dp),
+            ) {
+                LoadingText("Leave Room", state.loading == RoomAction.Leave)
+            }
+            if (state.isHost) {
+                Button(
+                    onClick = onStartClick,
+                    enabled = state.canStart,
+                    modifier = Modifier
+                        .weight(1.4f)
+                        .height(52.dp),
+                ) {
+                    LoadingText("Start Game", state.loading == RoomAction.Start)
+                }
+            } else {
+                Button(
+                    onClick = onReadyClick,
+                    enabled = state.loading == null && state.me != null,
+                    modifier = Modifier
+                        .weight(1.4f)
+                        .height(52.dp),
+                ) {
+                    LoadingText(
+                        if (state.isReady) "Cancel Ready" else "Ready",
+                        state.loading == RoomAction.Ready,
+                    )
+                }
+            }
         }
     }
 }
@@ -307,7 +328,7 @@ private val previewPlayers = listOf(
     RoomPlayer(3, "snowman", colorIndex = 2),
 )
 
-@Preview(showBackground = true, name = "Host")
+@Preview(showBackground = true, name = "Host", device = LANDSCAPE_PREVIEW)
 @Composable
 private fun WaitingRoomHostPreview() {
     AppTheme {
@@ -323,7 +344,7 @@ private fun WaitingRoomHostPreview() {
     }
 }
 
-@Preview(showBackground = true, name = "Guest, reconnecting")
+@Preview(showBackground = true, name = "Guest, reconnecting", device = LANDSCAPE_PREVIEW)
 @Composable
 private fun WaitingRoomGuestPreview() {
     AppTheme {
