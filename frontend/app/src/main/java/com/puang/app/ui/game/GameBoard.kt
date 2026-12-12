@@ -143,7 +143,7 @@ fun GameBoard(
         LaunchedEffect(followMe, me) {
             if (!followMe || me == null) return@LaunchedEffect
             val start = camera
-            val target = clampCamera(Offset(me.x + 0.5f, me.y + 0.5f), latestCell, latestSize, latestMapSize)
+            val target = clampCamera(Offset(me.x + 0.5f, me.y + 0.5f), latestMapSize)
             animate(0f, 1f, animationSpec = tween(durationMillis = 300)) { t, _ ->
                 camera = start + (target - start) * t
             }
@@ -194,7 +194,7 @@ fun GameBoard(
                                 // Only zooming keeps following; a real two-finger move frees the camera.
                                 if (pinchPan.getDistance() > viewConfiguration.touchSlop) latestOnFollowMeChange(false)
                                 zoom = newZoom
-                                camera = clampCamera(camera - panChange / newCell, newCell, latestSize, latestMapSize)
+                                camera = clampCamera(camera - panChange / newCell, latestMapSize)
                                 event.changes.forEach { it.consume() }
                             } else if (!multiTouch && target != null) {
                                 val change = pressed.first()
@@ -213,7 +213,7 @@ fun GameBoard(
                                     latestOnFollowMeChange(false)
                                 }
                                 if (panning) {
-                                    camera = clampCamera(camera - delta / latestCell, latestCell, latestSize, latestMapSize)
+                                    camera = clampCamera(camera - delta / latestCell, latestMapSize)
                                     change.consume()
                                 }
                             }
@@ -318,16 +318,12 @@ fun GameBoard(
 }
 
 /**
- * Keeps the camera where the map still covers the screen. If the map is narrower (or shorter)
- * than the screen on an axis, it stays centered on that axis.
+ * Keeps the screen center inside the map. Any cell, even one on the edge,
+ * can sit in the middle of the screen; the area past the edge is just empty.
  */
-private fun clampCamera(camera: Offset, cell: Float, screen: Size, mapSize: Int): Offset {
-    fun axis(value: Float, screenLength: Float): Float {
-        val half = screenLength / 2f / cell
-        val map = mapSize.toFloat()
-        return if (half * 2 >= map) map / 2f else value.coerceIn(half, map - half)
-    }
-    return Offset(axis(camera.x, screen.width), axis(camera.y, screen.height))
+private fun clampCamera(camera: Offset, mapSize: Int): Offset {
+    val map = mapSize.toFloat()
+    return Offset(camera.x.coerceIn(0f, map), camera.y.coerceIn(0f, map))
 }
 
 /**
