@@ -1,5 +1,6 @@
 package com.puang.app.ui.game
 
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateOffsetAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -31,6 +33,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.center
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -78,49 +81,73 @@ private class MapSprites(
     val ice: ImageBitmap,
 )
 
-private const val MIN_ZOOM = 1f
+/** Rows that fit the screen height at zoom 1 (the default view around my character). */
+private const val VISIBLE_ROWS = 12f
+
+/** 0.75 shows all 16 rows; 2 shows about 6. */
+private const val MIN_ZOOM = 0.75f
 private const val MAX_ZOOM = 2f
 
 /** What the finger is dragging right now, and where it would stop. */
 private data class SwipePreview(val target: MoveTarget, val direction: Direction, val path: List<Position>)
 
 /**
- * The 16×16 map with players and blocks.
+ * The 16×16 map with players and blocks, seen through a camera.
  *
- * - One finger on my character or a block, then drag: shows the slide path; lifting sends it.
- *   Dragging back to the start cancels. The touch area is a bit bigger than the cell.
+ * - The camera starts on my character, showing about [VISIBLE_ROWS] rows, and follows it while [followMe].
+ * - One finger on my character or a block (during MOVE, if I haven't moved yet), then drag: shows the
+ *   slide path; lifting sends it. Dragging back to the start cancels. The touch area is a bit bigger than a cell.
  * - Long press on my character or a block: arrows appear on its 4 sides while the finger is down.
  *   Dragging toward one highlights it, lifting sends that move (or nothing), and the arrows go away.
- * - Two fingers: pinch to zoom (1×–2×) and move the map. Zooming all the way out shows the whole map.
+ * - One finger anywhere else drags the map. During THINK nothing can be moved, so dragging anywhere
+ *   moves the map. Dragging stops following my character ([onFollowMeChange] false) until the
+ *   "my position" button turns it back on.
+ * - Two fingers: pinch to zoom and move the map.
  */
 @Composable
 fun GameBoard(
     state: GameUiState,
+    followMe: Boolean,
+    onFollowMeChange: (Boolean) -> Unit,
     onSwipe: (MoveTarget, Direction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var scale by remember { mutableFloatStateOf(MIN_ZOOM) }
-    var pan by remember { mutableStateOf(Offset.Zero) }
+    var zoom by remember { mutableFloatStateOf(1f) }
+    // Map point (in cells) shown at the middle of the screen. Starts on the map's middle until I'm placed.
+    var camera by remember { mutableStateOf(Offset(GameUiState.MAP_SIZE / 2f, GameUiState.MAP_SIZE / 2f)) }
     var preview by remember { mutableStateOf<SwipePreview?>(null) }
     // Target whose arrows are shown: set by a long press, cleared when the finger lifts.
     var arrows by remember { mutableStateOf<MoveTarget?>(null) }
 
     val latestState by rememberUpdatedState(state)
     val latestOnSwipe by rememberUpdatedState(onSwipe)
+    val latestOnFollowMeChange by rememberUpdatedState(onFollowMeChange)
 
     BoxWithConstraints(modifier = modifier.fillMaxSize().clipToBounds()) {
         val width = constraints.maxWidth.toFloat()
         val height = constraints.maxHeight.toFloat()
         val mapSize = state.room.map.size.takeIf { it > 0 } ?: GameUiState.MAP_SIZE
-        val side = min(width, height)
-        val cell = side / mapSize
-        val origin = Offset((width - side) / 2f, (height - side) / 2f)
-        val center = Offset(width / 2f, height / 2f)
+        // About VISIBLE_ROWS rows fit the screen height at zoom 1.
+        val baseCell = min(width, height) / VISIBLE_ROWS
+        val cell = baseCell * zoom
+        val screenCenter = Offset(width / 2f, height / 2f)
+        val origin = screenCenter - camera * cell
 
         val latestCell by rememberUpdatedState(cell)
-        val latestOrigin by rememberUpdatedState(origin)
-        val latestSide by rememberUpdatedState(side)
-        val latestCenter by rememberUpdatedState(center)
+        val latestBaseCell by rememberUpdatedState(baseCell)
+        val latestSize by rememberUpdatedState(Size(width, height))
+        val latestMapSize by rememberUpdatedState(mapSize)
+
+        // Follow my character: glide the camera to it whenever it moves (or following is turned back on).
+        val me = state.myPosition
+        LaunchedEffect(followMe, me) {
+            if (!followMe || me == null) return@LaunchedEffect
+            val start = camera
+            val target = clampCamera(Offset(me.x + 0.5f, me.y + 0.5f), latestCell, latestSize, latestMapSize)
+            animate(0f, 1f, animationSpec = tween(durationMillis = 300)) { t, _ ->
+                camera = start + (target - start) * t
+            }
+        }
 
         Box(
             modifier = Modifier
@@ -129,13 +156,14 @@ fun GameBoard(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val s = latestState
-                        // Screen point -> map cell (in cells, not rounded), undoing zoom and pan.
-                        val local = latestCenter + (down.position - latestCenter - pan) / scale
-                        val cellPos = (local - latestOrigin) / latestCell
+                        // Screen point -> map cell (in cells, not rounded).
+                        val cellPos = (down.position - latestSize.center) / latestCell + camera
                         val target = if (s.canAct(s.room.serverNow())) findTarget(s, cellPos) else null
 
                         var total = Offset.Zero
                         var multiTouch = false
+                        var panning = false
+                        var pinchPan = Offset.Zero
                         val longPressMillis = viewConfiguration.longPressTimeoutMillis
                         while (true) {
                             // Holding still on a target long enough shows the arrows around it.
@@ -159,19 +187,35 @@ fun GameBoard(
                                 multiTouch = true
                                 preview = null
                                 arrows = null
-                                val newScale = (scale * event.calculateZoom()).coerceIn(MIN_ZOOM, MAX_ZOOM)
-                                val maxPan = latestSide * (newScale - 1f) / 2f
-                                val moved = pan + event.calculatePan()
-                                scale = newScale
-                                pan = Offset(moved.x.coerceIn(-maxPan, maxPan), moved.y.coerceIn(-maxPan, maxPan))
+                                val newZoom = (zoom * event.calculateZoom()).coerceIn(MIN_ZOOM, MAX_ZOOM)
+                                val newCell = latestBaseCell * newZoom
+                                val panChange = event.calculatePan()
+                                pinchPan += panChange
+                                // Only zooming keeps following; a real two-finger move frees the camera.
+                                if (pinchPan.getDistance() > viewConfiguration.touchSlop) latestOnFollowMeChange(false)
+                                zoom = newZoom
+                                camera = clampCamera(camera - panChange / newCell, newCell, latestSize, latestMapSize)
                                 event.changes.forEach { it.consume() }
                             } else if (!multiTouch && target != null) {
                                 val change = pressed.first()
                                 total += change.positionChange()
                                 change.consume()
-                                val threshold = max(viewConfiguration.touchSlop * 2f, latestCell * scale * 0.4f)
+                                val threshold = max(viewConfiguration.touchSlop * 2f, latestCell * 0.4f)
                                 val dir = swipeDirection(total, threshold)
                                 preview = dir?.let { SwipePreview(target, it, previewPath(latestState, target, it)) }
+                            } else if (!multiTouch) {
+                                // Empty space (or THINK time): drag the map.
+                                val change = pressed.first()
+                                val delta = change.positionChange()
+                                total += delta
+                                if (!panning && total.getDistance() > viewConfiguration.touchSlop) {
+                                    panning = true
+                                    latestOnFollowMeChange(false)
+                                }
+                                if (panning) {
+                                    camera = clampCamera(camera - delta / latestCell, latestCell, latestSize, latestMapSize)
+                                    change.consume()
+                                }
                             }
                         }
 
@@ -181,12 +225,6 @@ fun GameBoard(
                         preview = null
                         arrows = null
                     }
-                }
-                .graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                    translationX = pan.x
-                    translationY = pan.y
                 },
         ) {
             val sprites = MapSprites(
@@ -279,7 +317,23 @@ fun GameBoard(
     }
 }
 
-/** Animates a token from its old cell to [pos] and hands its pixel offset to [content]. */
+/**
+ * Keeps the camera where the map still covers the screen. If the map is narrower (or shorter)
+ * than the screen on an axis, it stays centered on that axis.
+ */
+private fun clampCamera(camera: Offset, cell: Float, screen: Size, mapSize: Int): Offset {
+    fun axis(value: Float, screenLength: Float): Float {
+        val half = screenLength / 2f / cell
+        val map = mapSize.toFloat()
+        return if (half * 2 >= map) map / 2f else value.coerceIn(half, map - half)
+    }
+    return Offset(axis(camera.x, screen.width), axis(camera.y, screen.height))
+}
+
+/**
+ * Animates a token from its old cell to [pos] and hands its pixel offset to [content].
+ * The animation runs in cells, so moving the camera moves the token at once.
+ */
 @Composable
 private fun AnimatedCell(
     id: String,
@@ -289,9 +343,12 @@ private fun AnimatedCell(
     content: @Composable (() -> IntOffset) -> Unit,
 ) {
     key(id) {
-        val target = Offset(origin.x + pos.x * cell, origin.y + pos.y * cell)
-        val animated by animateOffsetAsState(target, animationSpec = tween(durationMillis = 250), label = id)
-        content { IntOffset(animated.x.roundToInt(), animated.y.roundToInt()) }
+        val animated by animateOffsetAsState(
+            Offset(pos.x.toFloat(), pos.y.toFloat()),
+            animationSpec = tween(durationMillis = 250),
+            label = id,
+        )
+        content { IntOffset((origin.x + animated.x * cell).roundToInt(), (origin.y + animated.y * cell).roundToInt()) }
     }
 }
 

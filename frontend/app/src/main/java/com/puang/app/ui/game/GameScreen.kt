@@ -31,6 +31,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -80,9 +83,16 @@ fun GameScreen(
     val serverNow = state.room.serverNow(localNow)
     // Side panels fade from the night sky into the map. White text on them.
     val panelColor = NightBottom
+    // Camera follows my character until the map is dragged.
+    var followMe by rememberSaveable { mutableStateOf(true) }
 
     Box(modifier = modifier.fillMaxSize()) {
-        GameBoard(state = state, onSwipe = onSwipe)
+        GameBoard(
+            state = state,
+            followMe = followMe,
+            onFollowMeChange = { followMe = it },
+            onSwipe = onSwipe,
+        )
 
         // Left: room, round, phase timer, players.
         Column(
