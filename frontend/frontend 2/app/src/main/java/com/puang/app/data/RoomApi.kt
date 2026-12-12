@@ -1,0 +1,58 @@
+package com.puang.app.data
+
+import kotlinx.serialization.json.JsonElement
+import retrofit2.Response
+import retrofit2.http.Body
+import retrofit2.http.GET
+import retrofit2.http.Header
+import retrofit2.http.PATCH
+import retrofit2.http.POST
+import retrofit2.http.PUT
+import retrofit2.http.Path
+
+/** Room API. Every call needs "Bearer <accessToken>" in [auth]. */
+interface RoomApi {
+    @POST("api/rooms")
+    suspend fun createRoom(
+        @Header("Authorization") auth: String,
+        @Body body: RoomSettingsRequest,
+    ): Response<ApiResponse<RoomResponse>>
+
+    @GET("api/rooms/{code}")
+    suspend fun getRoom(
+        @Header("Authorization") auth: String,
+        @Path("code") code: String,
+    ): Response<ApiResponse<RoomResponse>>
+
+    @POST("api/rooms/{code}/join")
+    suspend fun joinRoom(
+        @Header("Authorization") auth: String,
+        @Path("code") code: String,
+    ): Response<ApiResponse<RoomResponse>>
+
+    @POST("api/rooms/{code}/leave")
+    suspend fun leaveRoom(
+        @Header("Authorization") auth: String,
+        @Path("code") code: String,
+    ): Response<ApiResponse<JsonElement?>>
+
+    @PUT("api/rooms/{code}/ready")
+    suspend fun setReady(
+        @Header("Authorization") auth: String,
+        @Path("code") code: String,
+        @Body body: ReadyRequest,
+    ): Response<ApiResponse<JsonElement?>>
+
+    @PATCH("api/rooms/{code}/settings")
+    suspend fun updateSettings(
+        @Header("Authorization") auth: String,
+        @Path("code") code: String,
+        @Body body: RoomSettingsRequest,
+    ): Response<ApiResponse<RoomResponse>>
+
+    @POST("api/rooms/{code}/start")
+    suspend fun startGame(
+        @Header("Authorization") auth: String,
+        @Path("code") code: String,
+    ): Response<ApiResponse<JsonElement?>>
+}
