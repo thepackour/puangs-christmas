@@ -49,6 +49,8 @@ import com.puang.app.data.realtime.RoomState
 import com.puang.app.ui.room.ConnectionStatus
 import com.puang.app.ui.theme.AppTheme
 import com.puang.app.ui.theme.LANDSCAPE_PREVIEW
+import com.puang.app.ui.theme.NightBackground
+import com.puang.app.ui.theme.NightBottom
 import com.puang.app.ui.theme.playerColor
 import kotlinx.coroutines.delay
 import kotlin.math.ceil
@@ -75,7 +77,8 @@ fun GameScreen(
         }
     }
     val serverNow = state.room.serverNow(localNow)
-    val panelColor = MaterialTheme.colorScheme.surface
+    // Side panels fade from the night sky into the map. White text on them.
+    val panelColor = NightBottom
 
     Box(modifier = modifier.fillMaxSize()) {
         GameBoard(state = state, onSwipe = onSwipe)
@@ -86,7 +89,7 @@ fun GameScreen(
                 .align(Alignment.CenterStart)
                 .fillMaxHeight()
                 .width(190.dp)
-                .background(Brush.horizontalGradient(listOf(panelColor.copy(alpha = 0.95f), Color.Transparent)))
+                .background(Brush.horizontalGradient(listOf(panelColor.copy(alpha = 0.9f), Color.Transparent)))
                 .padding(start = 12.dp, top = 8.dp, end = 28.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -109,7 +112,7 @@ fun GameScreen(
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
                 .width(200.dp)
-                .background(Brush.horizontalGradient(listOf(Color.Transparent, panelColor.copy(alpha = 0.95f))))
+                .background(Brush.horizontalGradient(listOf(Color.Transparent, panelColor.copy(alpha = 0.9f))))
                 .padding(start = 28.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -263,7 +266,7 @@ private fun RoundLog(state: GameUiState, modifier: Modifier = Modifier) {
                     entry.text,
                     style = MaterialTheme.typography.bodySmall,
                     fontSize = 11.sp,
-                    color = entry.colorIndex?.let { playerColor(it) } ?: MaterialTheme.colorScheme.onSurface,
+                    color = entry.colorIndex?.let { playerColor(it) } ?: Color.White,
                 )
             }
         }
@@ -333,6 +336,7 @@ private fun GameScreenPreview() {
         moveDeadline = System.currentTimeMillis() + 24_000,
     )
     AppTheme {
+        NightBackground {
         GameScreen(
             state = GameUiState(
                 roomCode = "AB12CD",
@@ -350,5 +354,6 @@ private fun GameScreenPreview() {
             onLeaveDismiss = {},
             onLeaveClick = {},
         )
+        }
     }
 }

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -39,28 +38,45 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.puang.app.data.Direction
 import com.puang.app.data.realtime.Position
 import com.puang.app.ui.theme.playerColor
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import com.puang.app.R
+import com.puang.app.ui.theme.Navy
+import com.puang.app.ui.theme.PixelImage
+import com.puang.app.ui.theme.SnowBlue
+import com.puang.app.ui.theme.SnowLight
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-// Placeholder look until the designer's map, character and block assets arrive.
-// Asset swap points: drawTile() for tiles, PlayerToken and BlockToken for sprites.
-private val EmptyColor = Color(0xFFEDE7D9)
-private val GridColor = Color(0x14000000)
-private val WallColor = Color(0xFF2E7D32)
-private val BreakableColor = Color(0xFF8D6E63)
-private val GoalColor = Color(0xFFFFC107)
+// Look taken from the designer's in-game mockup (2026-12-12). The sprites in res/drawable-nodpi
+// were cut out of that mockup as stand-ins; replace those PNGs when the real asset files arrive.
+// Swap points: drawMapObject() for tiles, PlayerToken, BlockToken and MoveArrow for the rest.
+private val GridColor = Color.White.copy(alpha = 0.9f)
+private val GoalColor = Color(0xFFFFC94D)
 private val OtherColor = Color(0xFF9E9E9E)
-private val BlockColor = Color(0xFFFF8A65)
-private val PreviewColor = Color(0xFF3949AB)
+private val PreviewColor = Color(0xFF6B62C9)
+
+/** Map sprites, loaded once per composition. */
+private class MapSprites(
+    val tree: ImageBitmap,
+    val bush: ImageBitmap,
+    val ice: ImageBitmap,
+)
 
 private const val MIN_ZOOM = 1f
 private const val MAX_ZOOM = 2f
@@ -173,10 +189,20 @@ fun GameBoard(
                     translationY = pan.y
                 },
         ) {
+            val sprites = MapSprites(
+                tree = ImageBitmap.imageResource(R.drawable.sprite_tree),
+                bush = ImageBitmap.imageResource(R.drawable.sprite_bush),
+                ice = ImageBitmap.imageResource(R.drawable.sprite_ice),
+            )
             Canvas(modifier = Modifier.fillMaxSize()) {
-                state.room.map.forEachIndexed { y, row ->
+                val map = state.room.map
+                // Snow floor first, then objects row by row so lower rows overlap the ones above.
+                map.forEachIndexed { y, row ->
+                    row.indices.forEach { x -> drawFloor(x, y, Offset(origin.x + x * cell, origin.y + y * cell), cell) }
+                }
+                map.forEachIndexed { y, row ->
                     row.forEachIndexed { x, value ->
-                        drawTile(value, Offset(origin.x + x * cell, origin.y + y * cell), cell)
+                        drawMapObject(value, Offset(origin.x + x * cell, origin.y + y * cell), cell, sprites)
                     }
                 }
                 // Slide preview: dots on the path, a ring on the stop cell.
@@ -203,6 +229,7 @@ fun GameBoard(
                 AnimatedCell(id = "block-$id", pos = pos, origin = origin, cell = cell) { offset ->
                     BlockToken(
                         dragging = (preview?.target as? MoveTarget.Block)?.id == id,
+                        cellDp = cellDp,
                         modifier = Modifier
                             .offset { offset() }
                             .size(cellDp),
@@ -214,8 +241,8 @@ fun GameBoard(
                 AnimatedCell(id = "player-$userId", pos = pos, origin = origin, cell = cell) { offset ->
                     PlayerToken(
                         colorIndex = state.colorOf(userId),
-                        label = state.room.playerInfo[userId]?.nickname?.take(1)?.uppercase() ?: "?",
                         isMe = userId == state.myUserId,
+                        cellDp = cellDp,
                         modifier = Modifier
                             .offset { offset() }
                             .size(cellDp),
@@ -300,55 +327,134 @@ private fun MoveArrow(direction: Direction, selected: Boolean, enabled: Boolean,
     }
 }
 
+/**
+ * A player: the Puang sprite standing on a shadow in the player's color, so 4 players tell apart.
+ * The sprite is taller than a cell and sticks out above it, like in the mockup.
+ */
 @Composable
-private fun PlayerToken(colorIndex: Int, label: String, isMe: Boolean, modifier: Modifier = Modifier) {
+private fun PlayerToken(colorIndex: Int, isMe: Boolean, cellDp: Dp, modifier: Modifier = Modifier) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        val size = if (isMe) 0.9f else 0.78f
-        BoxWithConstraints(
+        // Colored shadow under the feet.
+        Box(
             modifier = Modifier
-                .fillMaxSize(size)
-                .background(playerColor(colorIndex), CircleShape)
-                .border(if (isMe) 2.dp else 1.dp, Color.White, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            val fontSize = with(LocalDensity.current) { (maxHeight * 0.55f).toSp() }
-            Text(label, color = Color.White, fontSize = fontSize, fontWeight = FontWeight.Bold)
+                .align(Alignment.BottomCenter)
+                .size(width = cellDp * 0.8f, height = cellDp * 0.26f)
+                .background(playerColor(colorIndex).copy(alpha = 0.75f), CircleShape)
+                .border(if (isMe) 2.dp else 0.dp, Color.White, CircleShape),
+        )
+        PixelImage(
+            resId = R.drawable.sprite_puang,
+            contentDescription = null,
+            modifier = Modifier
+                .offset(y = -cellDp * 0.24f)
+                .requiredSize(width = cellDp * 1.05f, height = cellDp * 1.42f),
+        )
+        if (isMe) {
+            // Small marker over my own character.
+            Canvas(
+                modifier = Modifier
+                    .offset(y = -cellDp * 1.05f)
+                    .requiredSize(cellDp * 0.3f),
+            ) {
+                val path = Path().apply {
+                    moveTo(0f, 0f)
+                    lineTo(size.width, 0f)
+                    lineTo(size.width / 2, size.height * 0.8f)
+                    close()
+                }
+                drawPath(path, playerColor(colorIndex))
+                drawPath(path, Color.White, style = Stroke(width = 2f))
+            }
         }
     }
 }
 
+/** A movable block: the gift box sprite. */
 @Composable
-private fun BlockToken(dragging: Boolean, modifier: Modifier = Modifier) {
+private fun BlockToken(dragging: Boolean, cellDp: Dp, modifier: Modifier = Modifier) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        Box(
+        PixelImage(
+            resId = R.drawable.sprite_gift,
+            contentDescription = null,
             modifier = Modifier
-                .fillMaxSize(0.84f)
-                .background(BlockColor, RoundedCornerShape(20))
-                .border(if (dragging) 2.dp else 1.dp, if (dragging) PreviewColor else Color(0x66000000), RoundedCornerShape(20)),
+                .offset(y = -cellDp * 0.06f)
+                .requiredSize(width = cellDp * 0.9f, height = cellDp * 0.98f)
+                .then(if (dragging) Modifier.border(2.dp, PreviewColor, RoundedCornerShape(4.dp)) else Modifier),
         )
     }
 }
 
-private fun DrawScope.drawTile(value: Int, topLeft: Offset, cell: Float) {
-    drawRect(EmptyColor, topLeft, Size(cell, cell))
-    val inset = cell * 0.06f
-    val inner = Size(cell - inset * 2, cell - inset * 2)
-    val innerTopLeft = topLeft + Offset(inset, inset)
+/** Checkerboard snow with dotted white lines between cells, like the mockup. */
+private fun DrawScope.drawFloor(x: Int, y: Int, topLeft: Offset, cell: Float) {
+    drawRect(if ((x + y) % 2 == 0) SnowLight else SnowBlue, topLeft, Size(cell, cell))
+    val dash = PathEffect.dashPathEffect(floatArrayOf(cell * 0.04f, cell * 0.04f))
+    val w = max(1f, cell * 0.02f)
+    drawLine(GridColor, topLeft, topLeft + Offset(cell, 0f), strokeWidth = w, pathEffect = dash)
+    drawLine(GridColor, topLeft, topLeft + Offset(0f, cell), strokeWidth = w, pathEffect = dash)
+}
+
+/**
+ * Draws what stands on a cell. Sprites sit on the bottom of the cell and may stick out above it.
+ * Wall low bits (2026-12-08 table): 0 small tree, 1 big tree, 2 small bush, 3/4 big bush left/right.
+ */
+private fun DrawScope.drawMapObject(value: Int, topLeft: Offset, cell: Float, sprites: MapSprites) {
+    val low = value and 0x0F
     when ((value shr 4) and 0x0F) {
         0 -> Unit
-        1 -> drawRoundRect(WallColor, innerTopLeft, inner, CornerRadius(cell * 0.15f))
-        2 -> {
-            // Fainter as the wall gets weaker (lower 4 bits = durability).
-            val durability = (value and 0x0F).coerceIn(1, 4)
-            drawRoundRect(BreakableColor.copy(alpha = 0.4f + 0.15f * durability), innerTopLeft, inner, CornerRadius(cell * 0.1f))
+        1 -> when (low) {
+            0 -> drawSprite(sprites.tree, topLeft, cell, widthCells = 1.2f)
+            1 -> drawSprite(sprites.tree, topLeft, cell, widthCells = 1.55f)
+            2 -> drawSprite(sprites.bush, topLeft, cell, widthCells = 1.05f)
+            // Big bush: two bushes across both cells, drawn once from the left half.
+            3 -> {
+                drawSprite(sprites.bush, topLeft, cell, widthCells = 1.15f, shiftCells = 0.1f)
+                drawSprite(sprites.bush, topLeft + Offset(cell, 0f), cell, widthCells = 1.15f, shiftCells = -0.1f)
+            }
+            4 -> Unit
+            else -> drawSprite(sprites.bush, topLeft, cell, widthCells = 1.05f)
         }
-        4 -> {
-            drawRect(GoalColor, topLeft, Size(cell, cell))
-            drawCircle(Color.White, radius = cell * 0.18f, center = topLeft + Offset(cell / 2, cell / 2))
-        }
-        else -> drawRect(OtherColor, innerTopLeft, inner)
+        // Cracked ice; fainter when it is about to break (low bits = durability).
+        2 -> drawSprite(sprites.ice, topLeft, cell, widthCells = 0.92f, alpha = if (low <= 1) 0.7f else 1f)
+        4 -> drawGoal(topLeft, cell)
+        else -> drawRect(OtherColor, topLeft + Offset(cell * 0.1f, cell * 0.1f), Size(cell * 0.8f, cell * 0.8f))
     }
-    drawRect(GridColor, topLeft, Size(cell, cell), style = Stroke(width = 1f))
+}
+
+private fun DrawScope.drawSprite(
+    bitmap: ImageBitmap,
+    cellTopLeft: Offset,
+    cell: Float,
+    widthCells: Float,
+    shiftCells: Float = 0f,
+    alpha: Float = 1f,
+) {
+    val w = cell * widthCells
+    val h = w * bitmap.height / bitmap.width
+    val left = cellTopLeft.x + (cell - w) / 2f + cell * shiftCells
+    val top = cellTopLeft.y + cell - h + cell * 0.04f
+    drawImage(
+        image = bitmap,
+        dstOffset = IntOffset(left.roundToInt(), top.roundToInt()),
+        dstSize = IntSize(w.roundToInt(), h.roundToInt()),
+        alpha = alpha,
+        filterQuality = FilterQuality.None,
+    )
+}
+
+/** Goal tile: no design yet, so a golden star on a glowing cell. */
+private fun DrawScope.drawGoal(topLeft: Offset, cell: Float) {
+    val center = topLeft + Offset(cell / 2, cell / 2)
+    drawCircle(GoalColor.copy(alpha = 0.35f), radius = cell * 0.48f, center = center)
+    val star = Path()
+    for (i in 0 until 10) {
+        val r = if (i % 2 == 0) cell * 0.36f else cell * 0.15f
+        val angle = Math.toRadians(-90.0 + i * 36.0)
+        val p = center + Offset((r * cos(angle)).toFloat(), (r * sin(angle)).toFloat())
+        if (i == 0) star.moveTo(p.x, p.y) else star.lineTo(p.x, p.y)
+    }
+    star.close()
+    drawPath(star, GoalColor)
+    drawPath(star, Navy, style = Stroke(width = max(1.5f, cell * 0.04f)))
 }
 
 /** My character if the touch is within about a cell of it, else the nearest block close enough. */
