@@ -5,11 +5,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -18,14 +16,19 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.puang.app.data.AuthRepository
 import com.puang.app.data.RoomRepository
 import com.puang.app.data.TokenStore
+import com.puang.app.ui.game.GameScreen
+import com.puang.app.ui.game.GameViewModel
 import com.puang.app.ui.lobby.LobbyScreen
 import com.puang.app.ui.lobby.LobbyViewModel
 import com.puang.app.ui.login.LoginScreen
@@ -35,6 +38,7 @@ import com.puang.app.ui.room.WaitingRoomViewModel
 import com.puang.app.ui.signup.SignUpScreen
 import com.puang.app.ui.signup.SignUpViewModel
 import com.puang.app.ui.theme.AppTheme
+import com.puang.app.ui.theme.NightBackground
 
 /** Screens the app can show. Replace with Navigation Compose once there are more screens. */
 private enum class Screen { Login, SignUp, Lobby, WaitingRoom, Game }
@@ -43,6 +47,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        hideSystemBars()
 
         val tokenStore = TokenStore(applicationContext)
         val repository = AuthRepository()
@@ -67,7 +72,13 @@ class MainActivity : ComponentActivity() {
                     screen = Screen.Login
                 }
 
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                // Night sky behind every menu screen; the game screen covers it with the map.
+                NightBackground {
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    containerColor = Color.Transparent,
+                    contentColor = Color.White,
+                ) { innerPadding ->
                     val contentModifier = Modifier.padding(innerPadding)
                     when (screen) {
                         Screen.Login -> LoginRoute(
@@ -124,16 +135,43 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        // TODO: replace with the in-game screen (feat/#18-in-game-screen).
-                        Screen.Game -> Box(
-                            modifier = contentModifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text("Game started! Room ${roomCode.orEmpty()}")
+                        Screen.Game -> {
+                            val code = roomCode
+                            if (code == null) {
+                                LaunchedEffect(Unit) { screen = Screen.Lobby }
+                            } else {
+                                GameRoute(
+                                    roomCode = code,
+                                    visit = roomVisit,
+                                    repository = roomRepository,
+                                    tokenStore = tokenStore,
+                                    onLeft = {
+                                        roomCode = null
+                                        screen = Screen.Lobby
+                                    },
+                                    onLoggedOut = logOut,
+                                    modifier = contentModifier,
+                                )
+                            }
                         }
                     }
                 }
+                }
             }
+        }
+    }
+
+    // The bars can come back (e.g. after a dialog or switching apps), so hide them again on focus.
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }
+
+    /** Full screen game: no status bar or navigation bar. A swipe from the edge shows them for a moment. */
+    private fun hideSystemBars() {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
     }
 }
@@ -225,8 +263,10 @@ private fun LobbyRoute(
     LobbyScreen(
         state = state,
         onCreateRoomClick = vm::createRoom,
+        onJoinRoomClick = vm::openJoinDialog,
         onRoomCodeChange = vm::onRoomCodeChange,
         onJoinClick = vm::joinRoom,
+        onJoinDismiss = vm::closeJoinDialog,
         onLogoutClick = onLoggedOut,
         modifier = modifier,
     )
@@ -273,6 +313,44 @@ private fun WaitingRoomRoute(
         onEditSettingsClick = vm::openSettings,
         onSaveSettings = vm::saveSettings,
         onDismissSettings = vm::closeSettings,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun GameRoute(
+    roomCode: String,
+    visit: Int,
+    repository: RoomRepository,
+    tokenStore: TokenStore,
+    onLeft: () -> Unit,
+    onLoggedOut: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Keyed per visit like the waiting room, so a new game gets a fresh ViewModel and stream.
+    val vm: GameViewModel = viewModel(
+        key = "game-$roomCode-$visit",
+        factory = viewModelFactory { initializer { GameViewModel(roomCode, repository, tokenStore) } },
+    )
+    val state by vm.uiState.collectAsState()
+
+    // System back = ask before leaving. After the game ends there is nothing to lose, so leave right away.
+    BackHandler { if (state.isGameOver) vm.leaveRoom() else vm.openLeaveDialog() }
+
+    LaunchedEffect(state.leftRoom, state.loggedOut) {
+        if (state.loggedOut || state.leftRoom) vm.disconnect()
+        when {
+            state.loggedOut -> onLoggedOut()
+            state.leftRoom -> onLeft()
+        }
+    }
+
+    GameScreen(
+        state = state,
+        onSwipe = vm::move,
+        onLeaveConfirm = vm::leaveRoom,
+        onLeaveDismiss = vm::closeLeaveDialog,
+        onLeaveClick = vm::leaveRoom,
         modifier = modifier,
     )
 }

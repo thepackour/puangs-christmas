@@ -36,7 +36,23 @@ data class RoomSnapshot(
     val status: String = "WAITING",
     val hostId: Long? = null,
     val settings: RoomSettings = RoomSettings(),
+    /** Null before the game starts. */
+    val round: RoundInfo? = null,
 ) {
+    /**
+     * Round state, for an app that (re)connects mid-game.
+     * Times are epoch ms on the server clock.
+     */
+    @Serializable
+    data class RoundInfo(
+        val number: Int,
+        val thinkingEndsAt: Long,
+        val moveDeadline: Long,
+        val actedUserIds: List<Long> = emptyList(),
+        /** userId -> block moves left in this game. */
+        val blockMovesLeft: Map<Long, Int> = emptyMap(),
+    )
+
     @Serializable
     data class PlayerState(
         val userId: Long,
@@ -73,8 +89,18 @@ data class GameStarted(val state: RoomSnapshot)
 @Serializable
 data class RoundStarted(val thinkingEndsAt: Long, val moveDeadline: Long)
 
+/** A map tile that changed, e.g. a breakable wall that was hit. [tile] is the new value (0-255). */
 @Serializable
-data class PlayerMoved(val userId: Long, val from: Position, val to: Position)
+data class TileChange(val x: Int, val y: Int, val tile: Int)
+
+@Serializable
+data class PlayerMoved(
+    val userId: Long,
+    val from: Position,
+    val to: Position,
+    /** The breakable wall the player ran into, or null. */
+    val hitWall: TileChange? = null,
+)
 
 @Serializable
 data class BlockMoved(
@@ -83,6 +109,8 @@ data class BlockMoved(
     val to: Position,
     val movedBy: Long,
     val remainingBlockMoves: Int,
+    /** The breakable wall the block ran into, or null. */
+    val hitWall: TileChange? = null,
 )
 
 @Serializable

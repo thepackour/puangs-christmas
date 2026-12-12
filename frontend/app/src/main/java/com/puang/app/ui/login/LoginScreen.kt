@@ -2,6 +2,7 @@ package com.puang.app.ui.login
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,15 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -28,11 +26,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.puang.app.R
 import com.puang.app.ui.theme.AppTheme
 import com.puang.app.ui.theme.LANDSCAPE_PREVIEW
+import com.puang.app.ui.theme.NightBackground
+import com.puang.app.ui.theme.PixelButton
+import com.puang.app.ui.theme.PixelImage
+import com.puang.app.ui.theme.PixelPanel
 
 /**
  * Stateless login UI. It only draws [state] and reports user actions through callbacks,
@@ -58,11 +60,7 @@ fun LoginScreen(
             modifier = Modifier.weight(1f),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = "Puang's Christmess",
-                style = MaterialTheme.typography.headlineMedium,
-                textAlign = TextAlign.Center,
-            )
+            PixelImage(R.drawable.logo_title, "Puang's Christmess", modifier = Modifier.height(170.dp))
         }
         Spacer(Modifier.width(32.dp))
         // Scrollable so the fields stay reachable when the keyboard takes most of the height.
@@ -74,13 +72,15 @@ fun LoginScreen(
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            LoginForm(state, onEmailChange, onPasswordChange, onLoginClick, onSignUpClick)
+            PixelPanel(modifier = Modifier.fillMaxWidth()) {
+                LoginForm(state, onEmailChange, onPasswordChange, onLoginClick, onSignUpClick)
+            }
         }
     }
 }
 
 @Composable
-private fun LoginForm(
+private fun ColumnScope.LoginForm(
     state: LoginUiState,
     onEmailChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
@@ -124,20 +124,16 @@ private fun LoginForm(
     }
 
     Spacer(Modifier.height(16.dp))
-    Button(
+    PixelButton(
+        text = "Log in",
         onClick = onLoginClick,
         enabled = state.canSubmit,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(48.dp),
-    ) {
-        if (state.isLoading) {
-            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-        } else {
-            Text("Log in")
-        }
-    }
-    TextButton(onClick = onSignUpClick) {
+        loading = state.isLoading,
+        height = 48.dp,
+        fontSizeSp = 20,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    TextButton(onClick = onSignUpClick, modifier = Modifier.align(Alignment.CenterHorizontally)) {
         Text("Don't have an account? Sign up")
     }
 }
@@ -146,10 +142,12 @@ private fun LoginForm(
 @Composable
 private fun LoginScreenEmptyPreview() {
     AppTheme {
+        NightBackground {
         LoginScreen(
             state = LoginUiState(),
             onEmailChange = {}, onPasswordChange = {}, onLoginClick = {}, onSignUpClick = {},
         )
+        }
     }
 }
 

@@ -70,4 +70,34 @@ class GameEventsTest {
         assertEquals(listOf(1L), state.winnerIds)
         assertEquals(3, state.round)
     }
+
+    @Test
+    fun snapshot_mid_game_restores_round_state() {
+        val e = event(
+            "SNAPSHOT",
+            """{"map":[[0,0]],"players":[{"userId":1,"x":0,"y":0,"nickname":"Puang","colorIndex":2}],"movableBlocks":[],
+               "status":"PLAYING","hostId":1,
+               "round":{"number":4,"thinkingEndsAt":6000,"moveDeadline":36000,"actedUserIds":[1],"blockMovesLeft":{"1":1}}}""",
+            round = 4,
+        )
+        val state = RoomState().reduce(e, localNow = 900)
+        assertEquals(RoomPhase.Moving, state.phaseAt(7000))
+        assertEquals(setOf(1L), state.actedUserIds)
+        assertEquals(1, state.remainingBlockMoves[1])
+        assertEquals(PlayerInfo("Puang", 2), state.playerInfo[1])
+        assertEquals(36000, state.moveDeadline)
+    }
+
+    @Test
+    fun hit_wall_updates_map_and_new_round_clears_acted() {
+        var state = RoomState().reduce(snapshot)
+        state = state.reduce(
+            event("PLAYER_MOVED", """{"userId":1,"from":{"x":0,"y":0},"to":{"x":0,"y":0},"hitWall":{"x":0,"y":1,"tile":33}}""")
+        )
+        assertEquals(33, state.map[1][0])
+        assertEquals(setOf(1L), state.actedUserIds)
+
+        state = state.reduce(event("ROUND_STARTED", """{"thinkingEndsAt":6000,"moveDeadline":36000}""", round = 2))
+        assertTrue(state.actedUserIds.isEmpty())
+    }
 }

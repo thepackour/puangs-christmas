@@ -2,7 +2,11 @@ package com.puang.app.ui.lobby
 
 /** Everything the lobby screen needs to draw itself. */
 data class LobbyUiState(
+    /** Shown as "Signed in as [nickname]"; null until loaded. */
+    val nickname: String? = null,
     val roomCode: String = "",
+    /** The room code dialog opened by "Join Room". */
+    val showJoinDialog: Boolean = false,
     /** Which button is waiting for the server, so only that one shows a spinner. */
     val loading: LobbyAction? = null,
     val errorMessage: String? = null,

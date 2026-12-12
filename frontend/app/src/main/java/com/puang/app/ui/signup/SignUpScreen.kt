@@ -9,15 +9,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -33,6 +30,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.puang.app.ui.theme.AppTheme
 import com.puang.app.ui.theme.LANDSCAPE_PREVIEW
+import com.puang.app.ui.theme.PixelButton
+import com.puang.app.ui.theme.PixelPanel
 
 /** Stateless sign-up UI. Same pattern as LoginScreen: draws [state], reports actions. */
 @Composable
@@ -59,7 +58,7 @@ fun SignUpScreen(
         Text(text = "Create account", style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(16.dp))
 
-        Column(modifier = Modifier.widthIn(max = 640.dp)) {
+        PixelPanel(modifier = Modifier.widthIn(max = 640.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 SignUpField(
                     value = state.email,
@@ -118,19 +117,15 @@ fun SignUpScreen(
                     Text("Already have an account? Log in")
                 }
                 Spacer(Modifier.weight(1f))
-                Button(
+                PixelButton(
+                    text = "Sign up",
                     onClick = onSignUpClick,
                     enabled = state.canSubmit,
-                    modifier = Modifier
-                        .width(200.dp)
-                        .height(48.dp),
-                ) {
-                    if (state.isLoading) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                    } else {
-                        Text("Sign up")
-                    }
-                }
+                    loading = state.isLoading,
+                    height = 48.dp,
+                    fontSizeSp = 20,
+                    modifier = Modifier.width(200.dp),
+                )
             }
         }
     }
