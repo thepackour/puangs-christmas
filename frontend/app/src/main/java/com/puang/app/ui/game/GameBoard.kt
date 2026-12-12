@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -72,6 +73,8 @@ private data class SwipePreview(val target: MoveTarget, val direction: Direction
  *
  * - One finger on my character or a block, then drag: shows the slide path; lifting sends it.
  *   Dragging back to the start cancels. The touch area is a bit bigger than the cell.
+ * - Long press on my character or a block: arrows appear on its 4 sides while the finger is down.
+ *   Dragging toward one highlights it, lifting sends that move (or nothing), and the arrows go away.
  * - Two fingers: pinch to zoom (1×–2×) and move the map. Zooming all the way out shows the whole map.
  */
 @Composable
@@ -83,6 +86,8 @@ fun GameBoard(
     var scale by remember { mutableFloatStateOf(MIN_ZOOM) }
     var pan by remember { mutableStateOf(Offset.Zero) }
     var preview by remember { mutableStateOf<SwipePreview?>(null) }
+    // Target whose arrows are shown: set by a long press, cleared when the finger lifts.
+    var arrows by remember { mutableStateOf<MoveTarget?>(null) }
 
     val latestState by rememberUpdatedState(state)
     val latestOnSwipe by rememberUpdatedState(onSwipe)
@@ -115,8 +120,21 @@ fun GameBoard(
 
                         var total = Offset.Zero
                         var multiTouch = false
+                        val longPressMillis = viewConfiguration.longPressTimeoutMillis
                         while (true) {
-                            val event = awaitPointerEvent()
+                            // Holding still on a target long enough shows the arrows around it.
+                            val waitingForLongPress = target != null && arrows == null && !multiTouch &&
+                                total.getDistance() < viewConfiguration.touchSlop
+                            val event = if (waitingForLongPress) {
+                                val elapsed = currentEvent.changes.first().uptimeMillis - down.uptimeMillis
+                                withTimeoutOrNull((longPressMillis - elapsed).coerceAtLeast(0L)) { awaitPointerEvent() }
+                            } else {
+                                awaitPointerEvent()
+                            }
+                            if (event == null) {
+                                arrows = target
+                                continue
+                            }
                             val pressed = event.changes.filter { it.pressed }
                             if (pressed.isEmpty()) break
 
@@ -124,6 +142,7 @@ fun GameBoard(
                                 // Pinch zoom and two-finger move. Cancels any swipe in progress.
                                 multiTouch = true
                                 preview = null
+                                arrows = null
                                 val newScale = (scale * event.calculateZoom()).coerceIn(MIN_ZOOM, MAX_ZOOM)
                                 val maxPan = latestSide * (newScale - 1f) / 2f
                                 val moved = pan + event.calculatePan()
@@ -142,7 +161,9 @@ fun GameBoard(
 
                         val dir = preview?.direction
                         if (!multiTouch && target != null && dir != null) latestOnSwipe(target, dir)
+                        // Letting go hides the arrows and the preview.
                         preview = null
+                        arrows = null
                     }
                 }
                 .graphicsLayer {
@@ -201,6 +222,32 @@ fun GameBoard(
                     )
                 }
             }
+            arrows?.let { target ->
+                val from = when (target) {
+                    MoveTarget.Me -> state.myPosition
+                    is MoveTarget.Block -> state.room.blocks[target.id]
+                }
+                if (from != null) {
+                    Direction.entries.forEach { dir ->
+                        val pos = Position(from.x + dir.dx, from.y + dir.dy)
+                        if (pos.x !in 0 until mapSize || pos.y !in 0 until mapSize) return@forEach
+                        val canSlide = previewPath(state, target, dir).isNotEmpty()
+                        MoveArrow(
+                            direction = dir,
+                            selected = preview?.direction == dir,
+                            enabled = canSlide,
+                            modifier = Modifier
+                                .offset {
+                                    IntOffset(
+                                        (origin.x + pos.x * cell).roundToInt(),
+                                        (origin.y + pos.y * cell).roundToInt(),
+                                    )
+                                }
+                                .size(cellDp),
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -218,6 +265,38 @@ private fun AnimatedCell(
         val target = Offset(origin.x + pos.x * cell, origin.y + pos.y * cell)
         val animated by animateOffsetAsState(target, animationSpec = tween(durationMillis = 250), label = id)
         content { IntOffset(animated.x.roundToInt(), animated.y.roundToInt()) }
+    }
+}
+
+/**
+ * Arrow shown next to a long-pressed character or block.
+ * Placeholder drawing: swap for the designer's arrow asset here (rotate one image by [direction]).
+ * [enabled] is false when nothing can slide that way; [selected] while the finger points at it.
+ */
+@Composable
+private fun MoveArrow(direction: Direction, selected: Boolean, enabled: Boolean, modifier: Modifier = Modifier) {
+    val color = when {
+        selected -> PreviewColor
+        enabled -> Color.White
+        else -> Color.White.copy(alpha = 0.35f)
+    }
+    val rotation = when (direction) {
+        Direction.UP -> 0f
+        Direction.RIGHT -> 90f
+        Direction.DOWN -> 180f
+        Direction.LEFT -> 270f
+    }
+    Canvas(modifier = modifier.graphicsLayer { rotationZ = rotation }) {
+        val w = size.width
+        val h = size.height
+        drawCircle(Color.Black.copy(alpha = if (enabled) 0.35f else 0.15f), radius = w * 0.42f)
+        val triangle = Path().apply {
+            moveTo(w * 0.5f, h * 0.22f)
+            lineTo(w * 0.78f, h * 0.62f)
+            lineTo(w * 0.22f, h * 0.62f)
+            close()
+        }
+        drawPath(triangle, color)
     }
 }
 
