@@ -76,3 +76,7 @@ data class MapInfo(
     /** tiles[y][x], 0-255, for the small preview. */
     val tiles: List<List<Int>> = emptyList(),
 )
+
+/** Result of GET /api/users/me. */
+@Serializable
+data class MyInfo(val userId: Long, val nickname: String)

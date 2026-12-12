@@ -245,8 +245,10 @@ private fun LobbyRoute(
     LobbyScreen(
         state = state,
         onCreateRoomClick = vm::createRoom,
+        onJoinRoomClick = vm::openJoinDialog,
         onRoomCodeChange = vm::onRoomCodeChange,
         onJoinClick = vm::joinRoom,
+        onJoinDismiss = vm::closeJoinDialog,
         onLogoutClick = onLoggedOut,
         modifier = modifier,
     )

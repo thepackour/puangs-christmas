@@ -18,6 +18,16 @@ class LobbyViewModel(
     private val _uiState = MutableStateFlow(LobbyUiState())
     val uiState: StateFlow<LobbyUiState> = _uiState.asStateFlow()
 
+    init {
+        viewModelScope.launch {
+            repository.getMyInfo().onSuccess { me -> _uiState.update { it.copy(nickname = me.nickname) } }
+        }
+    }
+
+    fun openJoinDialog() = _uiState.update { it.copy(showJoinDialog = true, errorMessage = null) }
+
+    fun closeJoinDialog() = _uiState.update { it.copy(showJoinDialog = false, roomCode = "", errorMessage = null) }
+
     /** Keeps only letters and digits, upper case, at most 6 characters. */
     fun onRoomCodeChange(value: String) = _uiState.update {
         val code = value.filter(Char::isLetterOrDigit).uppercase().take(LobbyUiState.ROOM_CODE_LENGTH)
@@ -33,7 +43,7 @@ class LobbyViewModel(
     }
 
     /** Call after moving to the waiting room, so coming back to the lobby does not jump again. */
-    fun onRoomEntered() = _uiState.update { it.copy(enteredRoomCode = null, roomCode = "") }
+    fun onRoomEntered() = _uiState.update { it.copy(enteredRoomCode = null, roomCode = "", showJoinDialog = false) }
 
     private fun run(action: LobbyAction, request: suspend () -> Result<RoomResponse>) {
         if (_uiState.value.isLoading) return

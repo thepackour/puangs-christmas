@@ -46,6 +46,9 @@ class RoomRepository(
     suspend fun moveBlock(code: String, blockId: Int, direction: Direction): Result<Unit> =
         callNoResult("Move block") { api.moveBlock(it, code.normalized(), blockId, MoveRequest(direction)) }
 
+    suspend fun getMyInfo(): Result<MyInfo> =
+        call("Load profile") { api.getMyInfo(it) }
+
     private fun String.normalized() = trim().uppercase()
 
     private suspend fun <T> call(
