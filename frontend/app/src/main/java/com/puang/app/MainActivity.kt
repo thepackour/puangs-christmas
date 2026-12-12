@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -34,6 +35,7 @@ import com.puang.app.ui.room.WaitingRoomViewModel
 import com.puang.app.ui.signup.SignUpScreen
 import com.puang.app.ui.signup.SignUpViewModel
 import com.puang.app.ui.theme.AppTheme
+import com.puang.app.ui.theme.NightBackground
 
 /** Screens the app can show. Replace with Navigation Compose once there are more screens. */
 private enum class Screen { Login, SignUp, Lobby, WaitingRoom, Game }
@@ -66,7 +68,13 @@ class MainActivity : ComponentActivity() {
                     screen = Screen.Login
                 }
 
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                // Night sky behind every menu screen; the game screen covers it with the map.
+                NightBackground {
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    containerColor = Color.Transparent,
+                    contentColor = Color.White,
+                ) { innerPadding ->
                     val contentModifier = Modifier.padding(innerPadding)
                     when (screen) {
                         Screen.Login -> LoginRoute(
@@ -143,6 +151,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+                }
                 }
             }
         }

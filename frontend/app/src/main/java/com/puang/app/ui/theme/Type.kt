@@ -1,34 +1,37 @@
 package com.puang.app.ui.theme
 
 import androidx.compose.material3.Typography
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
+import com.puang.app.R
 
-// Set of Material typography styles to start with
-val Typography = Typography(
-    bodyLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
-        lineHeight = 24.sp,
-        letterSpacing = 0.5.sp
-    )
-    /* Other default text styles to override
-    titleLarge = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Normal,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = 0.sp
-    ),
-    labelSmall = TextStyle(
-        fontFamily = FontFamily.Default,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.5.sp
-    )
-    */
+/**
+ * Pixel font close to the mockups (Pixelify Sans, SIL Open Font License).
+ * Swap the files in res/font if the designer picks another font.
+ */
+val PixelFont = FontFamily(
+    Font(R.font.pixelify_sans_regular, FontWeight.Normal),
+    Font(R.font.pixelify_sans_bold, FontWeight.Bold),
 )
+
+/** Material's default sizes, all in the pixel font. */
+val Typography = Typography().run {
+    copy(
+        displayLarge = displayLarge.copy(fontFamily = PixelFont),
+        displayMedium = displayMedium.copy(fontFamily = PixelFont),
+        displaySmall = displaySmall.copy(fontFamily = PixelFont),
+        headlineLarge = headlineLarge.copy(fontFamily = PixelFont),
+        headlineMedium = headlineMedium.copy(fontFamily = PixelFont),
+        headlineSmall = headlineSmall.copy(fontFamily = PixelFont),
+        titleLarge = titleLarge.copy(fontFamily = PixelFont),
+        titleMedium = titleMedium.copy(fontFamily = PixelFont),
+        titleSmall = titleSmall.copy(fontFamily = PixelFont),
+        bodyLarge = bodyLarge.copy(fontFamily = PixelFont),
+        bodyMedium = bodyMedium.copy(fontFamily = PixelFont),
+        bodySmall = bodySmall.copy(fontFamily = PixelFont),
+        labelLarge = labelLarge.copy(fontFamily = PixelFont),
+        labelMedium = labelMedium.copy(fontFamily = PixelFont),
+        labelSmall = labelSmall.copy(fontFamily = PixelFont),
+    )
+}
