@@ -2,12 +2,16 @@ package com.puang.app.ui.signup
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -28,6 +32,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.puang.app.ui.theme.AppTheme
+import com.puang.app.ui.theme.LANDSCAPE_PREVIEW
 
 /** Stateless sign-up UI. Same pattern as LoginScreen: draws [state], reports actions. */
 @Composable
@@ -41,74 +46,92 @@ fun SignUpScreen(
     onBackToLoginClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Landscape: fields in a 2x2 grid so the whole form fits without much scrolling.
     Column(
         modifier = modifier
             .fillMaxSize()
+            .imePadding()
             .verticalScroll(rememberScrollState())
-            .padding(24.dp),
+            .padding(horizontal = 32.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(text = "Create account", style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(32.dp))
+        Text(text = "Create account", style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.height(16.dp))
 
-        SignUpField(
-            value = state.email,
-            onValueChange = onEmailChange,
-            label = "Email",
-            error = state.emailError,
-            keyboardType = KeyboardType.Email,
-        )
-        SignUpField(
-            value = state.nickname,
-            onValueChange = onNicknameChange,
-            label = "Nickname",
-            error = state.nicknameError,
-        )
-        SignUpField(
-            value = state.password,
-            onValueChange = onPasswordChange,
-            label = "Password",
-            error = state.passwordError,
-            keyboardType = KeyboardType.Password,
-            isPassword = true,
-        )
-        SignUpField(
-            value = state.passwordConfirm,
-            onValueChange = onPasswordConfirmChange,
-            label = "Confirm password",
-            error = state.passwordConfirmError,
-            keyboardType = KeyboardType.Password,
-            isPassword = true,
-            imeAction = ImeAction.Done,
-            onDone = { if (state.canSubmit) onSignUpClick() },
-        )
-
-        state.errorMessage?.let { message ->
-            Text(
-                text = message,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
-        Spacer(Modifier.height(24.dp))
-        Button(
-            onClick = onSignUpClick,
-            enabled = state.canSubmit,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp),
-        ) {
-            if (state.isLoading) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-            } else {
-                Text("Sign up")
+        Column(modifier = Modifier.widthIn(max = 640.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                SignUpField(
+                    value = state.email,
+                    onValueChange = onEmailChange,
+                    label = "Email",
+                    error = state.emailError,
+                    keyboardType = KeyboardType.Email,
+                    modifier = Modifier.weight(1f),
+                )
+                SignUpField(
+                    value = state.nickname,
+                    onValueChange = onNicknameChange,
+                    label = "Nickname",
+                    error = state.nicknameError,
+                    modifier = Modifier.weight(1f),
+                )
             }
-        }
-        TextButton(onClick = onBackToLoginClick) {
-            Text("Already have an account? Log in")
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                SignUpField(
+                    value = state.password,
+                    onValueChange = onPasswordChange,
+                    label = "Password",
+                    error = state.passwordError,
+                    keyboardType = KeyboardType.Password,
+                    isPassword = true,
+                    modifier = Modifier.weight(1f),
+                )
+                SignUpField(
+                    value = state.passwordConfirm,
+                    onValueChange = onPasswordConfirmChange,
+                    label = "Confirm password",
+                    error = state.passwordConfirmError,
+                    keyboardType = KeyboardType.Password,
+                    isPassword = true,
+                    imeAction = ImeAction.Done,
+                    onDone = { if (state.canSubmit) onSignUpClick() },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            state.errorMessage?.let { message ->
+                Text(
+                    text = message,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                TextButton(onClick = onBackToLoginClick) {
+                    Text("Already have an account? Log in")
+                }
+                Spacer(Modifier.weight(1f))
+                Button(
+                    onClick = onSignUpClick,
+                    enabled = state.canSubmit,
+                    modifier = Modifier
+                        .width(200.dp)
+                        .height(48.dp),
+                ) {
+                    if (state.isLoading) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    } else {
+                        Text("Sign up")
+                    }
+                }
+            }
         }
     }
 }
@@ -123,6 +146,7 @@ private fun SignUpField(
     isPassword: Boolean = false,
     imeAction: ImeAction = ImeAction.Next,
     onDone: () -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     OutlinedTextField(
         value = value,
@@ -134,11 +158,11 @@ private fun SignUpField(
         visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
         keyboardActions = KeyboardActions(onDone = { onDone() }),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier,
     )
 }
 
-@Preview(showBackground = true, name = "Empty")
+@Preview(showBackground = true, name = "Empty", device = LANDSCAPE_PREVIEW)
 @Composable
 private fun SignUpScreenEmptyPreview() {
     AppTheme {
@@ -150,7 +174,7 @@ private fun SignUpScreenEmptyPreview() {
     }
 }
 
-@Preview(showBackground = true, name = "Errors")
+@Preview(showBackground = true, name = "Errors", device = LANDSCAPE_PREVIEW)
 @Composable
 private fun SignUpScreenErrorPreview() {
     AppTheme {
