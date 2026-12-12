@@ -1,0 +1,83 @@
+package com.puang.app.data
+
+import kotlinx.serialization.json.JsonElement
+import retrofit2.Response
+
+/** Thrown when the saved token is missing or rejected, so the screen can go back to login. */
+class NotLoggedInException : Exception("Your session has expired. Please log in again.")
+
+class RoomRepository(
+    private val tokenStore: TokenStore,
+    private val api: RoomApi = ApiClient.roomApi,
+) {
+    suspend fun createRoom(settings: RoomSettingsRequest = RoomSettingsRequest()): Result<RoomResponse> =
+        call("Create room") { api.createRoom(it, settings) }
+
+    suspend fun getRoom(code: String): Result<RoomResponse> =
+        call("Load room") { api.getRoom(it, code.normalized()) }
+
+    suspend fun joinRoom(code: String): Result<RoomResponse> =
+        call("Join room") { api.joinRoom(it, code.normalized()) }
+
+    suspend fun leaveRoom(code: String): Result<Unit> =
+        callNoResult("Leave room") { api.leaveRoom(it, code.normalized()) }
+
+    suspend fun setReady(code: String, ready: Boolean): Result<Unit> =
+        callNoResult("Ready") { api.setReady(it, code.normalized(), ReadyRequest(ready)) }
+
+    suspend fun updateSettings(code: String, settings: RoomSettingsRequest): Result<RoomResponse> =
+        call("Save settings") { api.updateSettings(it, code.normalized(), settings) }
+
+    suspend fun startGame(code: String): Result<Unit> =
+        callNoResult("Start game") { api.startGame(it, code.normalized()) }
+
+    private fun String.normalized() = trim().uppercase()
+
+    private suspend fun <T> call(
+        action: String,
+        request: suspend (auth: String) -> Response<ApiResponse<T>>,
+    ): Result<T> = send(action, request).mapCatching { it ?: error("$action failed. (empty response)") }
+
+    /** For APIs whose result is null on success. */
+    private suspend fun <T> callNoResult(
+        action: String,
+        request: suspend (auth: String) -> Response<ApiResponse<T>>,
+    ): Result<Unit> = send(action, request).map { }
+
+    private suspend fun <T> send(
+        action: String,
+        request: suspend (auth: String) -> Response<ApiResponse<T>>,
+    ): Result<T?> {
+        val token = tokenStore.accessToken ?: return Result.failure(NotLoggedInException())
+        val response = try {
+            request("Bearer $token")
+        } catch (e: Exception) {
+            return Result.failure(Exception("Can't reach the server. Check your connection."))
+        }
+
+        val body = response.body()
+        if (response.isSuccessful && body?.isSuccess == true) {
+            return Result.success(body.result)
+        }
+        if (response.code() == 401) return Result.failure(NotLoggedInException())
+
+        // For 4xx/5xx, Retrofit puts the ApiResponse JSON in errorBody(), not body().
+        val error = response.errorBody()?.string()?.let { raw ->
+            runCatching { ApiClient.json.decodeFromString<ApiResponse<JsonElement>>(raw) }.getOrNull()
+        }
+        return Result.failure(Exception(messageFor(error?.code, action, response.code())))
+    }
+
+    private fun messageFor(code: String?, action: String, httpStatus: Int): String = when (code) {
+        "ROOM404" -> "Room not found. Check the code."
+        "ROOM403" -> "You are not in this room."
+        "ROOM4031" -> "Only the host can do this."
+        "ROOM4091" -> "This room is full."
+        "ROOM4092" -> "The game has already started."
+        "ROOM4093" -> "Not everyone is ready yet."
+        "ROOM4094" -> "Not enough players to start."
+        "ROOM400" -> "Max players can't be lower than the players in the room."
+        "COMMON400" -> "Please check your input."
+        else -> "$action failed. (HTTP $httpStatus)"
+    }
+}
