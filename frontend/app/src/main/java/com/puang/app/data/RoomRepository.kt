@@ -35,6 +35,17 @@ class RoomRepository(
     suspend fun startGame(code: String): Result<Unit> =
         callNoResult("Start game") { api.startGame(it, code.normalized()) }
 
+    /**
+     * Slides my character. The result also comes to everyone as PLAYER_MOVED,
+     * so the screen draws the move from the stream, not from this response.
+     */
+    suspend fun move(code: String, direction: Direction): Result<Unit> =
+        callNoResult("Move") { api.move(it, code.normalized(), MoveRequest(direction)) }
+
+    /** Pushes movable block [blockId]. Uses one of my 2 block moves; the stream sends BLOCK_MOVED. */
+    suspend fun moveBlock(code: String, blockId: Int, direction: Direction): Result<Unit> =
+        callNoResult("Move block") { api.moveBlock(it, code.normalized(), blockId, MoveRequest(direction)) }
+
     private fun String.normalized() = trim().uppercase()
 
     private suspend fun <T> call(
@@ -80,6 +91,12 @@ class RoomRepository(
         "ROOM4092" -> "The game has already started."
         "ROOM4093" -> "Not everyone is ready yet."
         "ROOM4094" -> "Not enough players to start."
+        "ROOM4095" -> "The game is not in progress."
+        "ROOM4096" -> "Wait until the thinking time is over."
+        "ROOM4097" -> "You already moved this round."
+        "ROOM4098" -> "You have no block moves left."
+        "ROOM4099" -> "Can't move that way. Something is right in front."
+        "ROOM4041" -> "That block doesn't exist."
         "ROOM400" -> "Max players can't be lower than the players in the room."
         "MAP400" -> "That map doesn't exist."
         "COMMON400" -> "Please check your input."

@@ -60,4 +60,19 @@ interface RoomApi {
         @Header("Authorization") auth: String,
         @Path("code") code: String,
     ): Response<ApiResponse<JsonElement?>>
+
+    @POST("api/rooms/{code}/move")
+    suspend fun move(
+        @Header("Authorization") auth: String,
+        @Path("code") code: String,
+        @Body body: MoveRequest,
+    ): Response<ApiResponse<JsonElement?>>
+
+    @POST("api/rooms/{code}/blocks/{blockId}/move")
+    suspend fun moveBlock(
+        @Header("Authorization") auth: String,
+        @Path("code") code: String,
+        @Path("blockId") blockId: Int,
+        @Body body: MoveRequest,
+    ): Response<ApiResponse<JsonElement?>>
 }

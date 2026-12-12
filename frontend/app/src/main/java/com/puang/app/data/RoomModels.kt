@@ -16,6 +16,13 @@ data class RoomSettingsRequest(
     val mapId: String? = null,
 )
 
+/** Which way a slide goes. The names are sent as-is to the server. */
+enum class Direction(val dx: Int, val dy: Int) { UP(0, -1), DOWN(0, 1), LEFT(-1, 0), RIGHT(1, 0) }
+
+/** Body of POST /api/rooms/{code}/move and POST /api/rooms/{code}/blocks/{blockId}/move. */
+@Serializable
+data class MoveRequest(val direction: Direction)
+
 /** Body of PUT /api/rooms/{code}/ready. */
 @Serializable
 data class ReadyRequest(val ready: Boolean)
