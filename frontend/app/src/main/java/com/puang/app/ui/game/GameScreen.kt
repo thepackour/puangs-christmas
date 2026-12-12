@@ -1,8 +1,12 @@
 package com.puang.app.ui.game
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,38 +14,39 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.puang.app.data.Direction
@@ -51,17 +56,26 @@ import com.puang.app.data.realtime.RoomPhase
 import com.puang.app.data.realtime.RoomState
 import com.puang.app.ui.room.ConnectionStatus
 import com.puang.app.ui.theme.AppTheme
+import com.puang.app.ui.theme.ButtonLavenderText
 import com.puang.app.ui.theme.ButtonYellowBottom
 import com.puang.app.ui.theme.LANDSCAPE_PREVIEW
+import com.puang.app.ui.theme.Navy
 import com.puang.app.ui.theme.NightBackground
 import com.puang.app.ui.theme.NightBottom
+import com.puang.app.ui.theme.PanelLight
+import com.puang.app.ui.theme.PixelFont
 import com.puang.app.ui.theme.playerColor
 import kotlin.math.ceil
 import kotlinx.coroutines.delay
 
 /**
- * Stateless in-game UI (landscape). The map fills the screen behind everything;
- * the side panels sit on top with a background that fades toward the map.
+ * Stateless in-game UI (landscape). The map fills the screen behind everything.
+ *
+ * - Top, text only with a shadow: round at 1/4 of the width, THINK/MOVE and time left in the middle,
+ *   my block moves left at 3/4.
+ * - Bottom left: players (others' block moves as "1/2") and the room code.
+ * - Bottom right: round "my position" button, like a map app, that brings the camera back to me.
+ * - The night gradient stays at the left and right edges behind the text.
  * Leaving is the system back button (with a confirm dialog), there is no X button.
  */
 @Composable
@@ -81,9 +95,7 @@ fun GameScreen(
         }
     }
     val serverNow = state.room.serverNow(localNow)
-    // Side panels fade from the night sky into the map. White text on them.
-    val panelColor = NightBottom
-    // Camera follows my character until the map is dragged.
+    // Camera follows my character until the map is dragged; the button turns it back on.
     var followMe by rememberSaveable { mutableStateOf(true) }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -94,65 +106,39 @@ fun GameScreen(
             onSwipe = onSwipe,
         )
 
-        // Left: room, round, phase timer, players.
+        // Night gradient at both edges (kept from the previous layout), under the text.
+        EdgeGradient(Alignment.CenterStart, listOf(NightBottom.copy(alpha = 0.8f), Color.Transparent))
+        EdgeGradient(Alignment.CenterEnd, listOf(Color.Transparent, NightBottom.copy(alpha = 0.8f)))
+
+        TopHud(state, serverNow)
+
+        // Bottom left: players and room code.
         Column(
             modifier = Modifier
-                .align(Alignment.CenterStart)
-                .fillMaxHeight()
-                .width(190.dp)
-                .background(Brush.horizontalGradient(listOf(panelColor.copy(alpha = 0.9f), Color.Transparent)))
-                .padding(start = 12.dp, top = 8.dp, end = 28.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .align(Alignment.BottomStart)
+                .padding(start = 16.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Text(
-                "ROOM ${state.roomCode} · ROUND ${state.room.round.coerceAtLeast(1)}",
-                style = MaterialTheme.typography.labelSmall,
-                fontFamily = FontFamily.Monospace,
-            )
-            if (state.connection == ConnectionStatus.Reconnecting) {
-                Text("Reconnecting…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-            }
-            PhaseCard(state, serverNow)
-            Text("PLAYERS", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
             state.playerIds.forEach { id -> PlayerStatusRow(state, id) }
+            Spacer(Modifier.height(4.dp))
+            ShadowText("ROOM ${state.roomCode}", fontSize = 12.sp)
         }
 
-        // Right: how to move, my block moves, this round's log.
-        Column(
+        MyPositionButton(
+            active = followMe,
+            onClick = { followMe = true },
             modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .fillMaxHeight()
-                .width(200.dp)
-                .background(Brush.horizontalGradient(listOf(Color.Transparent, panelColor.copy(alpha = 0.9f))))
-                .padding(start = 28.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text("HOW TO MOVE", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-            Text(
-                "Drag your character to slide it.\nDrag a block to push it.\nPinch with two fingers to zoom.",
-                style = MaterialTheme.typography.bodySmall,
-                fontSize = 11.sp,
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 16.dp),
+        )
+
+        if (state.connection == ConnectionStatus.Reconnecting) {
+            ShadowText(
+                "Reconnecting…",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 56.dp),
             )
-            Text(
-                "Block moves left: ${state.myBlockMovesLeft}/${GameUiState.BLOCK_MOVES_PER_GAME}",
-                style = MaterialTheme.typography.labelSmall,
-            )
-            HorizontalDivider()
-            Text("THIS ROUND", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-            RoundLog(state, modifier = Modifier.weight(1f))
-            // Spot for a real chat later.
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    "Chat coming soon",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-            }
         }
 
         state.errorMessage?.let { message ->
@@ -161,7 +147,7 @@ fun GameScreen(
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 8.dp),
+                    .padding(top = 56.dp),
             ) {
                 Text(
                     message,
@@ -193,7 +179,43 @@ fun GameScreen(
 }
 
 @Composable
-private fun PhaseCard(state: GameUiState, serverNow: Long) {
+private fun BoxScope.EdgeGradient(alignment: Alignment, colors: List<Color>) {
+    Box(
+        modifier = Modifier
+            .align(alignment)
+            .fillMaxHeight()
+            .width(170.dp)
+            .background(Brush.horizontalGradient(colors)),
+    )
+}
+
+/** White pixel-font text with a drop shadow and no background, readable on the snow and the night sky. */
+@Composable
+private fun ShadowText(
+    text: String,
+    modifier: Modifier = Modifier,
+    fontSize: TextUnit = 14.sp,
+    color: Color = Color.White,
+    fontWeight: FontWeight = FontWeight.Bold,
+) {
+    Text(
+        text = text,
+        modifier = modifier,
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        style = TextStyle(
+            fontFamily = PixelFont,
+            fontWeight = fontWeight,
+            fontSize = fontSize,
+            shadow = Shadow(color = Color.Black.copy(alpha = 0.7f), offset = Offset(2f, 2f), blurRadius = 3f),
+        ),
+    )
+}
+
+/** Round at 1/4 of the width, phase and time in the middle, my block moves at 3/4. */
+@Composable
+private fun TopHud(state: GameUiState, serverNow: Long) {
     val room = state.room
     val phase = room.phaseAt(serverNow)
     val (title, seconds) = when (phase) {
@@ -205,81 +227,85 @@ private fun PhaseCard(state: GameUiState, serverNow: Long) {
     }
     val hint = when {
         phase == RoomPhase.Thinking -> "Plan your move"
-        phase == RoomPhase.Moving && state.iActed -> "You moved. Waiting for others"
+        phase == RoomPhase.Moving && state.iActed -> "Waiting for others"
         phase == RoomPhase.Moving && state.sending -> "Sending…"
-        phase == RoomPhase.Moving -> "Your move! Swipe now"
+        phase == RoomPhase.Moving -> "Your move!"
         else -> ""
     }
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.weight(1f))
-                if (seconds != null) {
-                    Text("${seconds}s", style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace)
-                }
-            }
-            if (hint.isNotEmpty()) Text(hint, style = MaterialTheme.typography.bodySmall, fontSize = 11.sp)
+
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        val w = maxWidth
+        ShadowText(
+            "ROUND ${room.round.coerceAtLeast(1)}",
+            modifier = Modifier.align(Alignment.TopCenter).offset(x = w * -0.25f),
+        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.align(Alignment.TopCenter),
+        ) {
+            ShadowText(if (seconds != null) "$title ${seconds}s" else title)
+            if (hint.isNotEmpty()) ShadowText(hint, fontSize = 10.sp, fontWeight = FontWeight.Normal)
         }
+        ShadowText(
+            "BLOCKS ${state.myBlockMovesLeft}/${GameUiState.BLOCK_MOVES_PER_GAME}",
+            modifier = Modifier.align(Alignment.TopCenter).offset(x = w * 0.25f),
+        )
     }
 }
 
 private fun secondsLeft(until: Long, now: Long): Int = ceil((until - now).coerceAtLeast(0) / 1000.0).toInt()
 
+/** One player: color dot, name, moved or not this round, and block moves left as "1/2" for others. */
 @Composable
 private fun PlayerStatusRow(state: GameUiState, userId: Long) {
+    val isMe = userId == state.myUserId
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
             modifier = Modifier
                 .size(10.dp)
-                .background(playerColor(state.colorOf(userId)), CircleShape),
+                .background(playerColor(state.colorOf(userId)), CircleShape)
+                .border(1.dp, Color.White, CircleShape),
         )
-        Text(
-            state.nameOf(userId),
-            style = MaterialTheme.typography.bodySmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        ShadowText(state.nameOf(userId), fontSize = 12.sp, modifier = Modifier.widthIn(max = 110.dp))
         val acted = userId in state.room.actedUserIds
-        Text(
+        ShadowText(
             if (acted) "Moved" else "…",
-            style = MaterialTheme.typography.labelSmall,
-            color = if (acted) ButtonYellowBottom else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 11.sp,
+            color = if (acted) ButtonYellowBottom else Color.White.copy(alpha = 0.8f),
+            fontWeight = FontWeight.Normal,
         )
-        Text(
-            "▣${state.room.remainingBlockMoves[userId] ?: GameUiState.BLOCK_MOVES_PER_GAME}",
-            style = MaterialTheme.typography.labelSmall,
-        )
+        if (!isMe) {
+            val left = state.room.remainingBlockMoves[userId] ?: GameUiState.BLOCK_MOVES_PER_GAME
+            ShadowText("$left/${GameUiState.BLOCK_MOVES_PER_GAME}", fontSize = 11.sp, fontWeight = FontWeight.Normal)
+        }
     }
 }
 
+/**
+ * Round button like the "my location" button in map apps. Filled while the camera follows me;
+ * outlined after the map was dragged away, to show that pressing it will jump back.
+ */
 @Composable
-private fun RoundLog(state: GameUiState, modifier: Modifier = Modifier) {
-    val listState = rememberLazyListState()
-    LaunchedEffect(state.log.size) {
-        if (state.log.isNotEmpty()) listState.animateScrollToItem(state.log.lastIndex)
-    }
-    LazyColumn(state = listState, modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        items(state.log) { entry ->
-            when (entry) {
-                is LogEntry.Divider -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    HorizontalDivider(modifier = Modifier.weight(1f))
-                    Text(
-                        " Round ${entry.round} ",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    HorizontalDivider(modifier = Modifier.weight(1f))
-                }
-
-                is LogEntry.Message -> Text(
-                    entry.text,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontSize = 11.sp,
-                    color = entry.colorIndex?.let { playerColor(it) } ?: Color.White,
-                )
-            }
+private fun MyPositionButton(active: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = PanelLight,
+        shadowElevation = 4.dp,
+        modifier = modifier.size(48.dp),
+    ) {
+        Canvas(modifier = Modifier.padding(12.dp)) {
+            val c = Offset(size.width / 2, size.height / 2)
+            val r = size.minDimension / 2
+            val color = if (active) ButtonLavenderText else Navy
+            val stroke = r * 0.18f
+            drawCircle(color, radius = r * 0.62f, center = c, style = Stroke(width = stroke))
+            if (active) drawCircle(color, radius = r * 0.3f, center = c)
+            // Crosshair ticks
+            drawLine(color, Offset(c.x, 0f), Offset(c.x, r * 0.38f), strokeWidth = stroke)
+            drawLine(color, Offset(c.x, size.height), Offset(c.x, size.height - r * 0.38f), strokeWidth = stroke)
+            drawLine(color, Offset(0f, c.y), Offset(r * 0.38f, c.y), strokeWidth = stroke)
+            drawLine(color, Offset(size.width, c.y), Offset(size.width - r * 0.38f, c.y), strokeWidth = stroke)
         }
     }
 }
