@@ -5,11 +5,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -18,7 +16,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -26,6 +23,8 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.puang.app.data.AuthRepository
 import com.puang.app.data.RoomRepository
 import com.puang.app.data.TokenStore
+import com.puang.app.ui.game.GameScreen
+import com.puang.app.ui.game.GameViewModel
 import com.puang.app.ui.lobby.LobbyScreen
 import com.puang.app.ui.lobby.LobbyViewModel
 import com.puang.app.ui.login.LoginScreen
@@ -124,12 +123,24 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        // TODO: replace with the in-game screen (feat/#18-in-game-screen).
-                        Screen.Game -> Box(
-                            modifier = contentModifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text("Game started! Room ${roomCode.orEmpty()}")
+                        Screen.Game -> {
+                            val code = roomCode
+                            if (code == null) {
+                                LaunchedEffect(Unit) { screen = Screen.Lobby }
+                            } else {
+                                GameRoute(
+                                    roomCode = code,
+                                    visit = roomVisit,
+                                    repository = roomRepository,
+                                    tokenStore = tokenStore,
+                                    onLeft = {
+                                        roomCode = null
+                                        screen = Screen.Lobby
+                                    },
+                                    onLoggedOut = logOut,
+                                    modifier = contentModifier,
+                                )
+                            }
                         }
                     }
                 }
@@ -273,6 +284,44 @@ private fun WaitingRoomRoute(
         onEditSettingsClick = vm::openSettings,
         onSaveSettings = vm::saveSettings,
         onDismissSettings = vm::closeSettings,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun GameRoute(
+    roomCode: String,
+    visit: Int,
+    repository: RoomRepository,
+    tokenStore: TokenStore,
+    onLeft: () -> Unit,
+    onLoggedOut: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Keyed per visit like the waiting room, so a new game gets a fresh ViewModel and stream.
+    val vm: GameViewModel = viewModel(
+        key = "game-$roomCode-$visit",
+        factory = viewModelFactory { initializer { GameViewModel(roomCode, repository, tokenStore) } },
+    )
+    val state by vm.uiState.collectAsState()
+
+    // System back = ask before leaving. After the game ends there is nothing to lose, so leave right away.
+    BackHandler { if (state.isGameOver) vm.leaveRoom() else vm.openLeaveDialog() }
+
+    LaunchedEffect(state.leftRoom, state.loggedOut) {
+        if (state.loggedOut || state.leftRoom) vm.disconnect()
+        when {
+            state.loggedOut -> onLoggedOut()
+            state.leftRoom -> onLeft()
+        }
+    }
+
+    GameScreen(
+        state = state,
+        onSwipe = vm::move,
+        onLeaveConfirm = vm::leaveRoom,
+        onLeaveDismiss = vm::closeLeaveDialog,
+        onLeaveClick = vm::leaveRoom,
         modifier = modifier,
     )
 }
