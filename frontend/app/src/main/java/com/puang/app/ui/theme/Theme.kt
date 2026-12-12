@@ -10,15 +10,16 @@ import androidx.compose.ui.unit.dp
 
 /**
  * One fixed scheme from the mockups (no dynamic color, no dark variant):
- * light lavender panels with navy text on a night-sky background, yellow main buttons.
+ * light lavender panels with navy text on a night-sky background, purple accents, yellow main buttons.
  */
 private val PixelColorScheme = lightColorScheme(
-    primary = ButtonYellowBottom,
-    onPrimary = ButtonYellowText,
-    primaryContainer = ButtonYellowTop,
-    onPrimaryContainer = ButtonYellowText,
-    secondary = ButtonLavenderText,
-    onSecondary = Color.White,
+    // Purple reads well on the light panels; the yellow is kept for PixelButton and highlights.
+    primary = ButtonLavenderText,
+    onPrimary = Color.White,
+    primaryContainer = PanelVariant,
+    onPrimaryContainer = Navy,
+    secondary = ButtonYellowBottom,
+    onSecondary = ButtonYellowText,
     secondaryContainer = PanelVariant,
     onSecondaryContainer = Navy,
     tertiary = Color(0xFF4FA36B),

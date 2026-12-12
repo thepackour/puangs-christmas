@@ -48,12 +48,13 @@ import com.puang.app.data.realtime.RoomPhase
 import com.puang.app.data.realtime.RoomState
 import com.puang.app.ui.room.ConnectionStatus
 import com.puang.app.ui.theme.AppTheme
+import com.puang.app.ui.theme.ButtonYellowBottom
 import com.puang.app.ui.theme.LANDSCAPE_PREVIEW
 import com.puang.app.ui.theme.NightBackground
 import com.puang.app.ui.theme.NightBottom
 import com.puang.app.ui.theme.playerColor
-import kotlinx.coroutines.delay
 import kotlin.math.ceil
+import kotlinx.coroutines.delay
 
 /**
  * Stateless in-game UI (landscape). The map fills the screen behind everything;
@@ -234,7 +235,7 @@ private fun PlayerStatusRow(state: GameUiState, userId: Long) {
         Text(
             if (acted) "Moved" else "…",
             style = MaterialTheme.typography.labelSmall,
-            color = if (acted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (acted) ButtonYellowBottom else MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(
             "▣${state.room.remainingBlockMoves[userId] ?: GameUiState.BLOCK_MOVES_PER_GAME}",

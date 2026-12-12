@@ -17,11 +17,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,16 +28,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.puang.app.R
 import com.puang.app.data.RoomPlayer
 import com.puang.app.data.RoomSettings
 import com.puang.app.ui.theme.AppTheme
 import com.puang.app.ui.theme.LANDSCAPE_PREVIEW
+import com.puang.app.ui.theme.PixelButton
+import com.puang.app.ui.theme.PixelButtonStyle
+import com.puang.app.ui.theme.PixelFont
+import com.puang.app.ui.theme.PixelImage
 import com.puang.app.ui.theme.playerColor
 
 /**
@@ -154,7 +156,7 @@ private fun RoomCodeCard(code: String) {
                 Text("Room code", style = MaterialTheme.typography.labelMedium)
                 Text(
                     text = code,
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = PixelFont,
                     fontWeight = FontWeight.Bold,
                     fontSize = 28.sp,
                     letterSpacing = 4.sp,
@@ -186,7 +188,14 @@ private fun SettingsRow(state: WaitingRoomUiState, onEditClick: () -> Unit) {
             )
         }
         if (state.isHost) {
-            TextButton(onClick = onEditClick) { Text("Settings") }
+            PixelButton(
+                text = "Settings",
+                onClick = onEditClick,
+                style = PixelButtonStyle.Lavender,
+                height = 36.dp,
+                fontSizeSp = 16,
+                modifier = Modifier.width(110.dp),
+            )
         }
     }
 }
@@ -205,12 +214,15 @@ private fun PlayerRow(player: RoomPlayer, isMe: Boolean) {
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
-            // Placeholder for the character asset: a dot in the player's color.
+            // Puang on a circle in the player's color (same look as on the game map).
             Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(20.dp)
-                    .background(color, CircleShape),
-            )
+                    .size(30.dp)
+                    .background(color.copy(alpha = 0.8f), CircleShape),
+            ) {
+                PixelImage(R.drawable.sprite_puang, contentDescription = null, modifier = Modifier.size(26.dp))
+            }
             Spacer(Modifier.width(12.dp))
             Text(
                 text = (player.nickname ?: "Player #${player.userId}") + if (isMe) " (You)" else "",
@@ -276,49 +288,38 @@ private fun BottomButtons(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            OutlinedButton(
+            PixelButton(
+                text = "Leave Room",
                 onClick = onLeaveClick,
+                style = PixelButtonStyle.Lavender,
                 enabled = state.loading != RoomAction.Leave,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(52.dp),
-            ) {
-                LoadingText("Leave Room", state.loading == RoomAction.Leave)
-            }
+                loading = state.loading == RoomAction.Leave,
+                height = 52.dp,
+                fontSizeSp = 20,
+                modifier = Modifier.weight(1f),
+            )
             if (state.isHost) {
-                Button(
+                PixelButton(
+                    text = "Start Game",
                     onClick = onStartClick,
                     enabled = state.canStart,
-                    modifier = Modifier
-                        .weight(1.4f)
-                        .height(52.dp),
-                ) {
-                    LoadingText("Start Game", state.loading == RoomAction.Start)
-                }
+                    loading = state.loading == RoomAction.Start,
+                    height = 52.dp,
+                    fontSizeSp = 20,
+                    modifier = Modifier.weight(1.4f),
+                )
             } else {
-                Button(
+                PixelButton(
+                    text = if (state.isReady) "Cancel Ready" else "Ready",
                     onClick = onReadyClick,
                     enabled = state.loading == null && state.me != null,
-                    modifier = Modifier
-                        .weight(1.4f)
-                        .height(52.dp),
-                ) {
-                    LoadingText(
-                        if (state.isReady) "Cancel Ready" else "Ready",
-                        state.loading == RoomAction.Ready,
-                    )
-                }
+                    loading = state.loading == RoomAction.Ready,
+                    height = 52.dp,
+                    fontSizeSp = 20,
+                    modifier = Modifier.weight(1.4f),
+                )
             }
         }
-    }
-}
-
-@Composable
-private fun LoadingText(text: String, loading: Boolean) {
-    if (loading) {
-        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-    } else {
-        Text(text)
     }
 }
 
