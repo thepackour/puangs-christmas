@@ -12,7 +12,9 @@ android {
 
     defaultConfig {
         applicationId = "com.puang.app"
-        minSdk = 34
+        // Default is 34. CI can build for older phones with -Ppuang.minSdk=26
+        // (see .github/workflows/android-ci-sdk26.yml).
+        minSdk = (project.findProperty("puang.minSdk") as String?)?.toInt() ?: 34
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"

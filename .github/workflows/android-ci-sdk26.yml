@@ -1,0 +1,83 @@
+name: Android CI/CD (SDK 26)
+
+# Same debug build as android-ci.yml, but with minSdk lowered to 26 (Android 8.0)
+# so the APK installs on older phones. The normal build (minSdk 34) is unchanged.
+# - Push to develop: build the debug APK with minSdk 26, upload it as an Actions artifact
+#   and update the "android-dev-sdk26" pre-release.
+# - Manual run (Actions tab > Android CI/CD (SDK 26) > Run workflow): build any branch.
+# Unit tests run in android-ci.yml, so this workflow only builds.
+on:
+  push:
+    branches: [develop]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/android-ci-sdk26.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: android-sdk26-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MIN_SDK: "26"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      # gradle/gradle-daemon-jvm.properties asks for JDK 25.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build debug APK (minSdk ${{ env.MIN_SDK }})
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug -Ppuang.minSdk=${MIN_SDK} --no-daemon
+
+      - name: Rename APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/puangs-christmess-sdk${MIN_SDK}-debug-${GITHUB_SHA::7}.apk"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: puangs-christmess-sdk26-debug-apk
+          path: frontend/dist/*.apk
+          retention-days: 14
+
+  # Keeps one pre-release, "android-dev-sdk26", with the minSdk 26 APK of the latest develop push.
+  # Separate from the "android-dev" pre-release of android-ci.yml.
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: puangs-christmess-sdk26-debug-apk
+          path: dist
+
+      - name: Update android-dev-sdk26 pre-release
+        run: |
+          gh release delete android-dev-sdk26 --cleanup-tag --yes || true
+          gh release create android-dev-sdk26 dist/*.apk \
+            --prerelease \
+            --latest=false \
+            --target "$GITHUB_SHA" \
+            --title "Android dev build, SDK 26 (${GITHUB_SHA::7})" \
+            --notes "Latest debug APK (minSdk 26, Android 8.0+) built from develop at ${GITHUB_SHA}."
