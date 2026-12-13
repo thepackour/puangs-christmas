@@ -51,8 +51,10 @@ public record RoomSnapshotPayload(
     /**
      * Lobby fields (nickname, colorIndex, ready) are null/0/false for a player
      * that was added by game code without joining through RoomService.
+     * {@code connected} is false while the player's app is disconnected; they are still in the room.
      */
-    public record PlayerState(Long userId, int x, int y, String nickname, int colorIndex, boolean ready) {}
+    public record PlayerState(Long userId, int x, int y, String nickname, int colorIndex, boolean ready,
+                              boolean connected) {}
 
     public record BlockState(int id, int x, int y) {}
 
@@ -65,11 +67,11 @@ public record RoomSnapshotPayload(
         for (RoomMember m : lobby.getMembers()) {
             RoomPlayer p = board.getPlayer(m.userId());
             players.add(new PlayerState(m.userId(), p != null ? p.x() : 0, p != null ? p.y() : 0,
-                    m.nickname(), m.colorIndex(), m.ready()));
+                    m.nickname(), m.colorIndex(), m.ready(), m.connected()));
         }
         board.getPlayers().values().stream()
                 .filter(p -> !lobby.isMember(p.userId()))
-                .forEach(p -> players.add(new PlayerState(p.userId(), p.x(), p.y(), null, 0, false)));
+                .forEach(p -> players.add(new PlayerState(p.userId(), p.x(), p.y(), null, 0, false, true)));
 
         List<MovableBlock> blocks = board.getMovableBlocks();
         List<BlockState> movableBlocks = IntStream.range(0, blocks.size())

@@ -23,9 +23,12 @@ public class Lobby {
     @Getter
     private Long hostId;
 
-    /** Adds a member in the lowest free slot. The first member becomes the host. */
+    /**
+     * Adds a member in the lowest free slot. The first member becomes the host.
+     * A new member counts as connected: their app opens the room stream right after joining.
+     */
     public RoomMember join(Long userId, String nickname) {
-        RoomMember member = new RoomMember(userId, nickname, nextFreeSlot(), false);
+        RoomMember member = new RoomMember(userId, nickname, nextFreeSlot(), false, true);
         members.put(userId, member);
         if (hostId == null) {
             hostId = userId;
@@ -73,6 +76,16 @@ public class Lobby {
 
     public void setReady(Long userId, boolean ready) {
         members.computeIfPresent(userId, (id, m) -> m.withReady(ready));
+    }
+
+    /** Sets whether the member's app is connected. Returns true if it changed. */
+    public boolean setConnected(Long userId, boolean connected) {
+        RoomMember m = members.get(userId);
+        if (m == null || m.connected() == connected) {
+            return false;
+        }
+        members.put(userId, m.withConnected(connected));
+        return true;
     }
 
     public void clearReady() {

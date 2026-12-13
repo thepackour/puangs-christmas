@@ -7,8 +7,10 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -24,6 +26,9 @@ import java.util.concurrent.atomic.AtomicLong;
  *   <li>A comment line is sent every 15 seconds so proxies and the app's read timeout
  *       do not close an idle connection.</li>
  *   <li>A connection that fails to receive an event is removed right away.</li>
+ *   <li>When a user's connection ends by itself (app closed, network lost, failed send),
+ *       every {@link DisconnectListener} is told. Not when a newer connection replaced it,
+ *       nor after {@link #disconnect} or {@link #closeRoom}.</li>
  * </ul>
  */
 @Slf4j
@@ -38,6 +43,14 @@ public class SseHub {
 
     /** roomCode -> last event id. Ids grow by one per event inside a room. */
     private final Map<String, AtomicLong> eventIds = new ConcurrentHashMap<>();
+
+    /** Told when a user's connection to a room ends by itself. */
+    @FunctionalInterface
+    public interface DisconnectListener {
+        void onDisconnected(String roomCode, Long userId);
+    }
+
+    private final List<DisconnectListener> disconnectListeners = new CopyOnWriteArrayList<>();
 
     private final ScheduledExecutorService sender = Executors.newSingleThreadScheduledExecutor(
             r -> new Thread(r, "sse-sender")
@@ -67,6 +80,10 @@ public class SseHub {
 
         sender.execute(() -> send(roomCode, userId, emitter, firstEvent));
         return emitter;
+    }
+
+    public void addDisconnectListener(DisconnectListener listener) {
+        disconnectListeners.add(listener);
     }
 
     /** Sends an event to everyone connected to the room. */
@@ -116,6 +133,12 @@ public class SseHub {
         });
     }
 
+    /** Whether the user has an open connection to the room right now. */
+    public boolean isConnected(String roomCode, Long userId) {
+        Map<Long, SseEmitter> members = rooms.get(roomCode);
+        return members != null && members.containsKey(userId);
+    }
+
     /** Number of open connections in a room. */
     public int connectionCount(String roomCode) {
         Map<Long, SseEmitter> members = rooms.get(roomCode);
@@ -151,8 +174,18 @@ public class SseHub {
      */
     private void remove(String roomCode, Long userId, SseEmitter emitter) {
         Map<Long, SseEmitter> members = rooms.get(roomCode);
-        if (members != null) {
-            members.remove(userId, emitter);
+        if (members != null && members.remove(userId, emitter)) {
+            notifyDisconnected(roomCode, userId);
+        }
+    }
+
+    private void notifyDisconnected(String roomCode, Long userId) {
+        for (DisconnectListener listener : disconnectListeners) {
+            try {
+                listener.onDisconnected(roomCode, userId);
+            } catch (RuntimeException e) {
+                log.warn("Disconnect listener failed (room={}, user={})", roomCode, userId, e);
+            }
         }
     }
 

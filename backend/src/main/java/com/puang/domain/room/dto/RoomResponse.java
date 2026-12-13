@@ -39,9 +39,11 @@ public record RoomResponse(
     /**
      * @param colorIndex 0-3, the player color and spawn corner (0 top-left, 1 top-right, 2 bottom-left, 3 bottom-right)
      * @param ready      always false for the host, who starts the game instead
+     * @param connected  false while the player's app is disconnected (they are still in the room)
      */
     public record PlayerResponse(
-            Long userId, String nickname, int colorIndex, boolean ready, boolean host, int x, int y) {}
+            Long userId, String nickname, int colorIndex, boolean ready, boolean host, int x, int y,
+            boolean connected) {}
 
     /** Call while holding the room lock so the member list and positions match. */
     public static RoomResponse from(GameRoom room) {
@@ -51,7 +53,7 @@ public record RoomResponse(
                 .map(m -> {
                     RoomPlayer p = board.getPlayer(m.userId());
                     return new PlayerResponse(m.userId(), m.nickname(), m.colorIndex(), m.ready(),
-                            lobby.isHost(m.userId()), p != null ? p.x() : 0, p != null ? p.y() : 0);
+                            lobby.isHost(m.userId()), p != null ? p.x() : 0, p != null ? p.y() : 0, m.connected());
                 })
                 .toList();
         return new RoomResponse(room.getCode(), room.getStatus(), room.getRoundState().getNumber(),
