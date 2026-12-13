@@ -119,7 +119,7 @@ class MainActivity : ComponentActivity() {
                                 screen = Screen.WaitingRoom
                             },
                             onLoggedOut = logOut,
-                            modifier = contentModifier,
+                            modifier = Modifier.fillMaxSize(),
                         )
 
                         Screen.WaitingRoom -> {
