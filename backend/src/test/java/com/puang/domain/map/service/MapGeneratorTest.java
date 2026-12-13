@@ -62,27 +62,9 @@ class MapGeneratorTest {
             assertThat(Byte.toUnsignedInt(map.tiles()[goal.y()][goal.x()])).isEqualTo(64);
             assertThat(countGoalTiles(map)).isEqualTo(1);
 
-            assertThat(map.movableBlocks()).hasSize(MapGenerator.BLOCKS_PER_HALF * 2).doesNotHaveDuplicates();
+            assertThat(map.movableBlocks()).hasSize(MapGenerator.MOVABLE_BLOCKS).doesNotHaveDuplicates();
             map.movableBlocks().forEach(b -> assertThat(map.tiles()[b.y()][b.x()]).isZero());
             assertThat(map.movableBlocks()).doesNotContainAnyElementsOf(map.spawns());
-        }
-    }
-
-    @Test
-    void obstaclesAndBlocksAreRotationallySymmetric() {
-        for (GameMap map : maps) {
-            byte[][] t = map.tiles();
-            for (int y = 0; y < 16; y++) {
-                for (int x = 0; x < 16; x++) {
-                    Point m = MapGenerator.mirror(new Point(x, y));
-                    if (new Point(x, y).equals(map.goal()) || m.equals(map.goal())) {
-                        continue; // the goal is the one cell without a twin
-                    }
-                    assertThat(mirrored(t[y][x])).as("(%d,%d)", x, y).isEqualTo(t[m.y()][m.x()]);
-                }
-            }
-            List<Point> blocks = map.movableBlocks();
-            assertThat(blocks.stream().map(MapGenerator::mirror).toList()).containsExactlyInAnyOrderElementsOf(blocks);
         }
     }
 
@@ -134,16 +116,5 @@ class MapGeneratorTest {
             }
         }
         return count;
-    }
-
-    /** What a tile looks like on the other side: big bush halves swap, everything else stays. */
-    private static byte mirrored(byte tile) {
-        if (tile == TileCodec.of(TileCodec.WALL, 3)) {
-            return TileCodec.of(TileCodec.WALL, 4);
-        }
-        if (tile == TileCodec.of(TileCodec.WALL, 4)) {
-            return TileCodec.of(TileCodec.WALL, 3);
-        }
-        return tile;
     }
 }
