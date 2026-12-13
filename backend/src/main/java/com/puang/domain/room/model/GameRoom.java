@@ -1,6 +1,7 @@
 package com.puang.domain.room.model;
 
 import com.puang.domain.map.model.GameMap;
+import java.util.List;
 import lombok.Builder;
 import lombok.Getter;
 
@@ -49,6 +50,11 @@ public class GameRoom {
         roundState.remove(userId);
     }
 
+    /** Members who have not reached the goal yet, in join order. Only they act in a round. */
+    public List<Long> getRacingMemberIds() {
+        return lobby.getMemberIds().stream().filter(id -> !board.isFinished(id)).toList();
+    }
+
     public boolean isFull() {
         return lobby.size() >= settings.maxPlayers();
     }
@@ -65,9 +71,10 @@ public class GameRoom {
         lobby.getMembers().forEach(m -> board.placeAtSpawn(m.userId(), m.colorIndex()));
     }
 
-    /** Starts the game: clears ready and resets the round state (round 0, block moves refilled). */
+    /** Starts the game: clears ready, arrivals and the round state (round 0, block moves refilled). */
     public void start() {
         status = RoomStatus.PLAYING;
+        board.clearFinished();
         lobby.clearReady();
         roundState.reset(lobby.getMemberIds());
     }
@@ -87,6 +94,7 @@ public class GameRoom {
             board.loadMap(gameMap);
         }
         lobby.getMembers().forEach(m -> board.placeAtSpawn(m.userId(), m.colorIndex()));
+        board.clearFinished();
         lobby.clearReady();
         roundState.reset(lobby.getMemberIds());
     }

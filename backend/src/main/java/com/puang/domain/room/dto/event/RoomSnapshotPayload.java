@@ -25,6 +25,7 @@ import java.util.stream.IntStream;
  * @param hostId        userId of the host
  * @param settings      max players and round time
  * @param round         current round, or null before the game starts
+ * @param ranking       userIds who reached the goal so far, in arrival order (index 0 is 1st place)
  */
 public record RoomSnapshotPayload(
         int[][] map,
@@ -33,7 +34,8 @@ public record RoomSnapshotPayload(
         GameRoom.RoomStatus status,
         Long hostId,
         RoomResponse.SettingsResponse settings,
-        RoundInfo round
+        RoundInfo round,
+        List<Long> ranking
 ) {
 
     /**
@@ -80,7 +82,7 @@ public record RoomSnapshotPayload(
 
         return new RoomSnapshotPayload(RoomResponse.toUnsigned(board.getMap()), players, movableBlocks,
                 room.getStatus(), lobby.getHostId(), RoomResponse.SettingsResponse.from(room),
-                roundInfo(room));
+                roundInfo(room), List.copyOf(board.getFinishOrder()));
     }
 
     private static RoundInfo roundInfo(GameRoom room) {
@@ -88,7 +90,7 @@ public record RoomSnapshotPayload(
         if (room.getStatus() != GameRoom.RoomStatus.PLAYING || round.getNumber() == 0) {
             return null;
         }
-        List<Long> memberIds = room.getLobby().getMemberIds();
+        List<Long> memberIds = room.getRacingMemberIds();
         Map<Long, Integer> left = new LinkedHashMap<>();
         memberIds.forEach(id -> left.put(id, round.getBlockMovesLeft(id)));
         List<Long> acted = memberIds.stream().filter(round::hasActed).toList();

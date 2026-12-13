@@ -1,9 +1,11 @@
 package com.puang.domain.room.service;
 
 import com.puang.domain.room.dto.event.GameEndedPayload;
+import com.puang.domain.room.dto.event.PlayerFinishedPayload;
 import com.puang.domain.room.dto.event.RoundEndedPayload;
 import com.puang.domain.room.dto.event.RoundStartedPayload;
 import com.puang.domain.room.exception.RoomErrorCode;
+import com.puang.domain.room.model.Board;
 import com.puang.domain.room.model.GameRoom;
 import com.puang.domain.room.model.Lobby;
 import com.puang.domain.room.model.RoundState;
@@ -35,7 +37,8 @@ import org.springframework.stereotype.Service;
  *   -> each player acts once: move self or a movable block (PLAYER_MOVED / BLOCK_MOVED, sent by the move code)
  *   -> everyone acted, or the deadline passed
  *   -> ROUND_ENDED -> next ROUND_STARTED ...
- * The first player whose move ends on a goal tile wins right away: GAME_ENDED.
+ * A player whose move ends on a goal tile finishes: PLAYER_FINISHED with their rank (arrival order).
+ * Finished players no longer act or block anyone. When every player has finished: GAME_ENDED with the ranking.
  * </pre>
  *
  * Every change happens inside {@code synchronized (room)}, so actions are applied in the
@@ -97,8 +100,9 @@ public class RoundService {
      *   <li>Runs {@code action}: the move code that changes positions/tiles in the room and sends
      *       PLAYER_MOVED or BLOCK_MOVED. If it throws, the player keeps their action.</li>
      *   <li>Marks the player as acted (and uses one block move).</li>
-     *   <li>If the player now stands on a goal tile, they win: GAME_ENDED.
-     *       Otherwise, if everyone acted, the round ends early and the next one starts.</li>
+     *   <li>If the player now stands on a goal tile, they finish: PLAYER_FINISHED with their rank.
+     *       If that was the last player still racing, GAME_ENDED with the ranking.</li>
+     *   <li>Otherwise, if every player still racing acted, the round ends early and the next one starts.</li>
      * </ol>
      * The whole thing runs under the room lock, so requests are handled in arrival order.
      *
@@ -116,11 +120,12 @@ public class RoundService {
                 round.useBlockMove(userId);
             }
 
-            if (type == ActionType.MOVE_SELF && room.getBoard().isOnGoal(userId)) {
-                endGame(room, List.of(userId));
-            } else if (round.allActed(room.getLobby().getMemberIds())) {
-                endRoundAndContinue(room);
+            Board board = room.getBoard();
+            if (type == ActionType.MOVE_SELF && board.isOnGoal(userId)) {
+                int rank = board.markFinished(userId);
+                send(room, GameEventType.PLAYER_FINISHED, new PlayerFinishedPayload(userId, rank));
             }
+            continueOrEnd(room);
             return result;
         }
     }
@@ -140,6 +145,9 @@ public class RoundService {
             }
             if (round.isThinking(now())) {
                 throw new ProjectException(RoomErrorCode.THINKING_TIME);
+            }
+            if (room.getBoard().isFinished(userId)) {
+                throw new ProjectException(RoomErrorCode.ALREADY_FINISHED);
             }
             if (round.hasActed(userId)) {
                 throw new ProjectException(RoomErrorCode.ALREADY_ACTED);
@@ -162,8 +170,8 @@ public class RoundService {
             Lobby lobby = room.getLobby();
             if (lobby.isEmpty()) {
                 cancelTimer(room.getCode());
-            } else if (room.getRoundState().allActed(lobby.getMemberIds())) {
-                endRoundAndContinue(room);
+            } else {
+                continueOrEnd(room);
             }
         }
     }
@@ -195,6 +203,19 @@ public class RoundService {
 
     // ---- inside the room lock ----
 
+    /**
+     * Ends the game if nobody is racing anymore, otherwise ends the round early
+     * once every player still racing has acted.
+     */
+    private void continueOrEnd(GameRoom room) {
+        List<Long> racing = room.getRacingMemberIds();
+        if (racing.isEmpty()) {
+            endGame(room);
+        } else if (room.getRoundState().allActed(racing)) {
+            endRoundAndContinue(room);
+        }
+    }
+
     private void startNextRound(GameRoom room) {
         long thinkingEndsAt = now() + THINKING_MILLIS;
         long moveDeadline = thinkingEndsAt + TimeUnit.SECONDS.toMillis(room.getSettings().roundTimeSeconds());
@@ -206,14 +227,14 @@ public class RoundService {
 
     private void endRoundAndContinue(GameRoom room) {
         cancelTimer(room.getCode());
-        send(room, GameEventType.ROUND_ENDED, new RoundEndedPayload(room.getRoundState().notActed(room.getLobby().getMemberIds())));
+        send(room, GameEventType.ROUND_ENDED, new RoundEndedPayload(room.getRoundState().notActed(room.getRacingMemberIds())));
         startNextRound(room);
     }
 
-    private void endGame(GameRoom room, List<Long> winnerIds) {
+    private void endGame(GameRoom room) {
         cancelTimer(room.getCode());
         room.end();
-        send(room, GameEventType.GAME_ENDED, new GameEndedPayload(winnerIds));
+        send(room, GameEventType.GAME_ENDED, GameEndedPayload.of(room.getBoard().getFinishOrder()));
     }
 
     private void scheduleDeadline(String roomCode, int round, long delayMillis) {
