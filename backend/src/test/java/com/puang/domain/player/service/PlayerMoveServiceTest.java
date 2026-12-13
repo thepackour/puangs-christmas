@@ -129,32 +129,33 @@ class PlayerMoveServiceTest {
     }
 
     @Test
-    void stoppingOnGoalFinishesWithoutEndingTheGame() {
+    void stoppingOnGoalFinishesAndTheLastPlayerIsPutLast() {
         board.setTile(0, 5, TileCodec.of(TileCodec.GOAL, 0));
         board.setTile(0, 6, TileCodec.of(TileCodec.WALL, 0));
 
         MoveResponse res = moveService.moveSelf(code, 1L, Direction.DOWN);
 
+        // Two players: once one finishes, the other does not play alone.
         assertThat(res.reachedGoal()).isTrue();
-        assertThat(room.getStatus()).isEqualTo(GameRoom.RoomStatus.PLAYING);
-        assertThat(board.isFinished(1L)).isTrue();
+        assertThat(room.getStatus()).isEqualTo(GameRoom.RoomStatus.ENDED);
+        GameEndedPayload ended = (GameEndedPayload) lastEvent(GameEventType.GAME_ENDED).payload();
+        assertThat(ended.ranking()).containsExactly(1L, 2L);
+        assertThat(ended.winnerIds()).containsExactly(1L);
     }
 
     @Test
-    void playersAreRankedInTheOrderTheirMovesArrive() {
-        // Both players stop on a goal this round; the request that arrives first gets 1st place.
+    void firstRequestToReachGoalGetsFirstPlace() {
+        // Both players could stop on a goal this round; the request that arrives first gets 1st place.
         board.setTile(0, 5, TileCodec.of(TileCodec.GOAL, 0));
         board.setTile(0, 6, TileCodec.of(TileCodec.WALL, 0));
         board.setTile(15, 5, TileCodec.of(TileCodec.GOAL, 0));
         board.setTile(15, 6, TileCodec.of(TileCodec.WALL, 0));
 
         moveService.moveSelf(code, 2L, Direction.DOWN);
-        moveService.moveSelf(code, 1L, Direction.DOWN);
 
+        assertError(() -> moveService.moveSelf(code, 1L, Direction.DOWN), RoomErrorCode.GAME_NOT_PLAYING);
         GameEndedPayload ended = (GameEndedPayload) lastEvent(GameEventType.GAME_ENDED).payload();
         assertThat(ended.ranking()).containsExactly(2L, 1L);
-        assertThat(ended.winnerIds()).containsExactly(2L);
-        assertThat(room.getStatus()).isEqualTo(GameRoom.RoomStatus.ENDED);
     }
 
     @Test

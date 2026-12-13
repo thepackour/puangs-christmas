@@ -171,6 +171,7 @@ class RoundServiceTest {
 
     @Test
     void firstPlayerOnTheGoalFinishesFirstAndTheGameGoesOn() {
+        startNewGame(1L, 2L, 3L);
         GameRoom room = room();
         room.getBoard().getMap()[5][5] = (byte) 0b0100_0000; // goal tile
         clock.set(START + 5_000);
@@ -182,55 +183,72 @@ class RoundServiceTest {
         assertThat(finished.userId()).isEqualTo(2L);
         assertThat(finished.rank()).isEqualTo(1);
         assertThat(room.getStatus()).isEqualTo(GameRoom.RoomStatus.PLAYING);
-        assertThat(room.getRacingMemberIds()).containsExactly(1L);
+        assertThat(room.getRacingMemberIds()).containsExactly(1L, 3L);
     }
 
     @Test
-    void gameEndsWithTheRankingWhenEveryoneReachedTheGoal() {
+    void lastPlayerRacingTakesTheLastPlaceRightAway() {
+        // Three players: 3 and 2 finish, then 1 is the only one left and is put last.
+        startNewGame(1L, 2L, 3L);
         GameRoom room = room();
         room.getBoard().getMap()[5][5] = (byte) 0b0100_0000; // goal tile
-        clock.set(START + 5_000);
+        clock.set(round().getThinkingEndsAt());
+
+        roundService.act(code, 3L, ActionType.MOVE_SELF,
+                () -> { room.getBoard().putPlayer(new RoomPlayer(3L, 5, 5)); return null; });
+        assertThat(room.getStatus()).isEqualTo(GameRoom.RoomStatus.PLAYING);
+        assertError(() -> roundService.act(code, 3L, ActionType.MOVE_SELF, () -> null), RoomErrorCode.ALREADY_FINISHED);
         roundService.act(code, 2L, ActionType.MOVE_SELF,
                 () -> { room.getBoard().putPlayer(new RoomPlayer(2L, 5, 5)); return null; });
-        roundService.act(code, 1L, ActionType.MOVE_SELF, () -> null);
-        assertThat(round().getNumber()).isEqualTo(2);
 
-        // Round 2: only player 1 is still racing, so their move alone ends the round.
+        GameEndedPayload ended = (GameEndedPayload) lastEvent(GameEventType.GAME_ENDED).payload();
+        assertThat(ended.ranking()).containsExactly(3L, 2L, 1L);
+        assertThat(ended.winnerIds()).containsExactly(3L);
+        PlayerFinishedPayload last = (PlayerFinishedPayload) lastEvent(GameEventType.PLAYER_FINISHED).payload();
+        assertThat(last.userId()).isEqualTo(1L);
+        assertThat(last.rank()).isEqualTo(3);
+        assertThat(room.getStatus()).isEqualTo(GameRoom.RoomStatus.ENDED);
+    }
+
+    @Test
+    void soloGameGoesOnUntilThePlayerReachesTheGoal() {
+        startNewGame(1L);
+        GameRoom room = room();
+        room.getBoard().getMap()[5][5] = (byte) 0b0100_0000; // goal tile
         clock.set(round().getThinkingEndsAt());
-        assertError(() -> roundService.act(code, 2L, ActionType.MOVE_SELF, () -> null), RoomErrorCode.ALREADY_FINISHED);
-        roundService.act(code, 1L, ActionType.MOVE_SELF, () -> null);
-        assertThat(round().getNumber()).isEqualTo(3);
 
-        // Round 3: player 1 reaches the same goal; the finished player 2 does not block it.
+        roundService.act(code, 1L, ActionType.MOVE_SELF, () -> null);
+        assertThat(room.getStatus()).isEqualTo(GameRoom.RoomStatus.PLAYING);
+
         clock.set(round().getThinkingEndsAt());
         roundService.act(code, 1L, ActionType.MOVE_SELF,
                 () -> { room.getBoard().putPlayer(new RoomPlayer(1L, 5, 5)); return null; });
 
         GameEndedPayload ended = (GameEndedPayload) lastEvent(GameEventType.GAME_ENDED).payload();
-        assertThat(ended.ranking()).containsExactly(2L, 1L);
-        assertThat(ended.winnerIds()).containsExactly(2L);
-        assertThat(room.getStatus()).isEqualTo(GameRoom.RoomStatus.ENDED);
-        assertError(() -> roundService.act(code, 1L, ActionType.MOVE_SELF, () -> null), RoomErrorCode.GAME_NOT_PLAYING);
+        assertThat(ended.ranking()).containsExactly(1L);
     }
 
     @Test
-    void gameEndsWhenTheLastPlayerStillRacingLeaves() {
+    void whenALeaveLeavesOnePlayerRacingTheyArePutLast() {
+        startNewGame(1L, 2L, 3L);
         GameRoom room = room();
         room.getBoard().getMap()[5][5] = (byte) 0b0100_0000; // goal tile
         clock.set(START + 5_000);
-        roundService.act(code, 2L, ActionType.MOVE_SELF,
-                () -> { room.getBoard().putPlayer(new RoomPlayer(2L, 5, 5)); return null; });
+        roundService.act(code, 3L, ActionType.MOVE_SELF,
+                () -> { room.getBoard().putPlayer(new RoomPlayer(3L, 5, 5)); return null; });
 
-        roomService.leaveRoom(code, 1L);
+        roomService.leaveRoom(code, 2L);
 
         GameEndedPayload ended = (GameEndedPayload) lastEvent(GameEventType.GAME_ENDED).payload();
-        assertThat(ended.ranking()).containsExactly(2L);
+        assertThat(ended.ranking()).containsExactly(3L, 1L);
     }
 
     @Test
     void roundEndsWhenThePlayerWhoHadNotActedLeaves() {
+        startNewGame(1L, 2L, 3L);
         clock.set(START + 5_000);
         roundService.act(code, 1L, ActionType.MOVE_SELF, () -> null);
+        roundService.act(code, 3L, ActionType.MOVE_SELF, () -> null);
 
         roomService.leaveRoom(code, 2L);
 
@@ -247,6 +265,16 @@ class RoundServiceTest {
         assertThat(round.actedUserIds()).containsExactly(1L);
         assertThat(round.blockMovesLeft()).containsEntry(1L, 1).containsEntry(2L, 2);
         assertThat(RoomSnapshotPayload.from(room()).ranking()).isEmpty();
+    }
+
+    /** Starts a game in a new room with these players; the first one is the host. */
+    private void startNewGame(Long... userIds) {
+        code = roomService.createRoom(userIds[0], new RoomSettingsRequest(4, 30)).code();
+        for (int i = 1; i < userIds.length; i++) {
+            roomService.joinRoom(code, userIds[i]);
+            roomService.setReady(code, userIds[i], true);
+        }
+        roomService.startGame(code, userIds[0]);
     }
 
     private GameRoom room() {
