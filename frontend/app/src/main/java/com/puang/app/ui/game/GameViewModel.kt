@@ -103,6 +103,25 @@ class GameViewModel(
         }
     }
 
+    /** Replay from the result screen: the server turns the room back into a waiting room. */
+    fun replay() {
+        if (_uiState.value.replaying) return
+        _uiState.update { it.copy(replaying = true, errorMessage = null) }
+        viewModelScope.launch {
+            repository.replay(_uiState.value.roomCode)
+                .onSuccess {
+                    // The waiting room opens its own stream.
+                    disconnect()
+                    _uiState.update { it.copy(replaying = false, backToRoom = true) }
+                }
+                .onFailure { e ->
+                    _uiState.update { it.copy(replaying = false) }
+                    if (e is NotLoggedInException) _uiState.update { it.copy(loggedOut = true) }
+                    else showError(e.message ?: "Replay failed.")
+                }
+        }
+    }
+
     /** Shows [message] for a few seconds. */
     private fun showError(message: String) {
         _uiState.update { it.copy(errorMessage = message) }

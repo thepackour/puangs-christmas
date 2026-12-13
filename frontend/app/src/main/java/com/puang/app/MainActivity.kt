@@ -149,6 +149,11 @@ class MainActivity : ComponentActivity() {
                                         roomCode = null
                                         screen = Screen.Lobby
                                     },
+                                    onBackToRoom = {
+                                        // New visit so the waiting room gets a fresh ViewModel and stream.
+                                        roomVisit++
+                                        screen = Screen.WaitingRoom
+                                    },
                                     onLoggedOut = logOut,
                                     modifier = contentModifier,
                                 )
@@ -324,6 +329,7 @@ private fun GameRoute(
     repository: RoomRepository,
     tokenStore: TokenStore,
     onLeft: () -> Unit,
+    onBackToRoom: () -> Unit,
     onLoggedOut: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -337,11 +343,12 @@ private fun GameRoute(
     // System back = ask before leaving. After the game ends there is nothing to lose, so leave right away.
     BackHandler { if (state.isGameOver) vm.leaveRoom() else vm.openLeaveDialog() }
 
-    LaunchedEffect(state.leftRoom, state.loggedOut) {
-        if (state.loggedOut || state.leftRoom) vm.disconnect()
+    LaunchedEffect(state.leftRoom, state.loggedOut, state.backToRoom) {
+        if (state.loggedOut || state.leftRoom || state.backToRoom) vm.disconnect()
         when {
             state.loggedOut -> onLoggedOut()
             state.leftRoom -> onLeft()
+            state.backToRoom -> onBackToRoom()
         }
     }
 
@@ -350,7 +357,7 @@ private fun GameRoute(
         onSwipe = vm::move,
         onLeaveConfirm = vm::leaveRoom,
         onLeaveDismiss = vm::closeLeaveDialog,
-        onLeaveClick = vm::leaveRoom,
+        onReplayClick = vm::replay,
         modifier = modifier,
     )
 }

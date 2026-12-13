@@ -61,6 +61,13 @@ interface RoomApi {
         @Path("code") code: String,
     ): Response<ApiResponse<JsonElement?>>
 
+    /** Replay after a game: the room goes back to the waiting room. */
+    @POST("api/rooms/{code}/replay")
+    suspend fun replay(
+        @Header("Authorization") auth: String,
+        @Path("code") code: String,
+    ): Response<ApiResponse<RoomResponse>>
+
     @POST("api/rooms/{code}/move")
     suspend fun move(
         @Header("Authorization") auth: String,

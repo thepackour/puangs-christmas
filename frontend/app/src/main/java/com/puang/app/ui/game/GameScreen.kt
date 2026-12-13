@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +62,7 @@ import com.puang.app.ui.theme.Navy
 import com.puang.app.ui.theme.NightBackground
 import com.puang.app.ui.theme.NightBottom
 import com.puang.app.ui.theme.PanelLight
+import com.puang.app.ui.theme.PixelButton
 import com.puang.app.ui.theme.PixelFont
 import com.puang.app.ui.theme.playerColor
 import kotlin.math.ceil
@@ -84,7 +84,7 @@ fun GameScreen(
     onSwipe: (MoveTarget, Direction) -> Unit,
     onLeaveConfirm: () -> Unit,
     onLeaveDismiss: () -> Unit,
-    onLeaveClick: () -> Unit,
+    onReplayClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Ticks so the countdowns and the THINK -> MOVE switch update on their own.
@@ -163,7 +163,7 @@ fun GameScreen(
         }
 
         if (state.isGameOver) {
-            ResultOverlay(state, onLeaveClick = onLeaveClick)
+            ResultOverlay(state, onReplayClick = onReplayClick)
         }
     }
 
@@ -311,7 +311,7 @@ private fun MyPositionButton(active: Boolean, onClick: () -> Unit, modifier: Mod
 }
 
 @Composable
-private fun ResultOverlay(state: GameUiState, onLeaveClick: () -> Unit) {
+private fun ResultOverlay(state: GameUiState, onReplayClick: () -> Unit) {
     val winners = state.room.winnerIds
     val iWon = state.myUserId != null && state.myUserId in winners
     Box(
@@ -340,8 +340,16 @@ private fun ResultOverlay(state: GameUiState, onLeaveClick: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(Modifier.height(16.dp))
-                // "Back to room" comes once the server can reset a finished room.
-                Button(onClick = onLeaveClick) { Text("Leave") }
+                // Replay goes back to the waiting room. Leaving is the system back button.
+                PixelButton(
+                    text = "Replay",
+                    onClick = onReplayClick,
+                    enabled = !state.replaying,
+                    loading = state.replaying,
+                    modifier = Modifier.width(180.dp),
+                    height = 44.dp,
+                    fontSizeSp = 20,
+                )
             }
         }
     }
@@ -389,7 +397,7 @@ private fun GameScreenPreview() {
             onSwipe = { _, _ -> },
             onLeaveConfirm = {},
             onLeaveDismiss = {},
-            onLeaveClick = {},
+            onReplayClick = {},
         )
         }
     }
