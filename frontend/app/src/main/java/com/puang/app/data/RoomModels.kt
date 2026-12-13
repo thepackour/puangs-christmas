@@ -66,6 +66,8 @@ data class RoomPlayer(
     val colorIndex: Int = 0,
     val ready: Boolean = false,
     val host: Boolean = false,
+    /** False while this player's app is disconnected. They stay in the room. */
+    val connected: Boolean = true,
 )
 
 /** A premade map from GET /api/maps. */

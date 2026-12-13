@@ -61,6 +61,7 @@ import com.puang.app.ui.theme.LANDSCAPE_PREVIEW
 import com.puang.app.ui.theme.Navy
 import com.puang.app.ui.theme.NightBackground
 import com.puang.app.ui.theme.NightBottom
+import com.puang.app.ui.theme.OfflineGray
 import com.puang.app.ui.theme.PanelLight
 import com.puang.app.ui.theme.PixelButton
 import com.puang.app.ui.theme.PixelFont
@@ -255,23 +256,40 @@ private fun TopHud(state: GameUiState, serverNow: Long) {
 
 private fun secondsLeft(until: Long, now: Long): Int = ceil((until - now).coerceAtLeast(0) / 1000.0).toInt()
 
-/** One player: color dot, name, moved or not this round, and block moves left as "1/2" for others. */
+/**
+ * One player: color dot, name, moved or not this round, and block moves left as "1/2" for others.
+ * A player whose app is disconnected is shown in gray with "Offline".
+ */
 @Composable
 private fun PlayerStatusRow(state: GameUiState, userId: Long) {
     val isMe = userId == state.myUserId
+    val online = state.isConnected(userId)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Box(
             modifier = Modifier
                 .size(10.dp)
-                .background(playerColor(state.colorOf(userId)), CircleShape)
+                .background(if (online) playerColor(state.colorOf(userId)) else OfflineGray, CircleShape)
                 .border(1.dp, Color.White, CircleShape),
         )
-        ShadowText(state.nameOf(userId), fontSize = 12.sp, modifier = Modifier.widthIn(max = 110.dp))
+        ShadowText(
+            state.nameOf(userId),
+            fontSize = 12.sp,
+            color = if (online) Color.White else OfflineGray,
+            modifier = Modifier.widthIn(max = 110.dp),
+        )
         val acted = userId in state.room.actedUserIds
         ShadowText(
-            if (acted) "Moved" else "…",
+            when {
+                acted -> "Moved"
+                !online -> "Offline"
+                else -> "…"
+            },
             fontSize = 11.sp,
-            color = if (acted) ButtonYellowBottom else Color.White.copy(alpha = 0.8f),
+            color = when {
+                acted -> ButtonYellowBottom
+                !online -> OfflineGray
+                else -> Color.White.copy(alpha = 0.8f)
+            },
             fontWeight = FontWeight.Normal,
         )
         if (!isMe) {
@@ -374,7 +392,7 @@ private fun GameScreenPreview() {
         phase = RoomPhase.Moving,
         map = map,
         players = mapOf(1L to Position(0, 0), 2L to Position(15, 0), 3L to Position(0, 15)),
-        playerInfo = mapOf(1L to PlayerInfo("Jiseong", 0), 2L to PlayerInfo("Puang", 1), 3L to PlayerInfo("Mina", 2)),
+        playerInfo = mapOf(1L to PlayerInfo("Jiseong", 0), 2L to PlayerInfo("Puang", 1), 3L to PlayerInfo("Mina", 2, connected = false)),
         blocks = mapOf(0 to Position(6, 6), 1 to Position(11, 10)),
         remainingBlockMoves = mapOf(1L to 2, 2L to 1, 3L to 2),
         actedUserIds = setOf(2L),

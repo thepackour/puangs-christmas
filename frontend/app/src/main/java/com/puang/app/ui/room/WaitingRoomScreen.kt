@@ -26,6 +26,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -37,6 +39,7 @@ import com.puang.app.R
 import com.puang.app.data.RoomPlayer
 import com.puang.app.data.RoomSettings
 import com.puang.app.ui.theme.AppTheme
+import com.puang.app.ui.theme.OfflineGray
 import com.puang.app.ui.theme.LANDSCAPE_PREVIEW
 import com.puang.app.ui.theme.PixelButton
 import com.puang.app.ui.theme.PixelButtonStyle
@@ -215,10 +218,12 @@ private fun PlayerRow(player: RoomPlayer, isMe: Boolean) {
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
             // Puang on a circle in the player's color (same look as on the game map).
+            // Faded while the player's app is disconnected.
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(30.dp)
+                    .alpha(if (player.connected) 1f else 0.4f)
                     .background(color.copy(alpha = 0.8f), CircleShape),
             ) {
                 PixelImage(R.drawable.sprite_puang, contentDescription = null, modifier = Modifier.size(26.dp))
@@ -227,6 +232,7 @@ private fun PlayerRow(player: RoomPlayer, isMe: Boolean) {
             Text(
                 text = (player.nickname ?: "Player #${player.userId}") + if (isMe) " (You)" else "",
                 style = MaterialTheme.typography.bodyLarge,
+                color = if (player.connected) Color.Unspecified else OfflineGray,
                 fontWeight = if (isMe) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -326,7 +332,7 @@ private fun BottomButtons(
 private val previewPlayers = listOf(
     RoomPlayer(1, "puang", colorIndex = 0, host = true),
     RoomPlayer(2, "rudolph", colorIndex = 1, ready = true),
-    RoomPlayer(3, "snowman", colorIndex = 2),
+    RoomPlayer(3, "snowman", colorIndex = 2, connected = false),
 )
 
 @Preview(showBackground = true, name = "Host", device = LANDSCAPE_PREVIEW)
