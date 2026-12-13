@@ -52,7 +52,7 @@ Positions are `{"x":..,"y":..}` with (0,0) at the top-left.
 
 | type | payload | 언제 / When |
 |---|---|---|
-| `SNAPSHOT` | `map[y][x]`(0~255), `players[{userId,x,y,nickname,colorIndex,ready,connected}]`, `movableBlocks[{id,x,y}]`, `status`, `hostId`, `settings{maxPlayers,roundTimeSeconds,mapId,mapName}`, `round{number,thinkingEndsAt,moveDeadline,actedUserIds,blockMovesLeft}`(게임 중일 때만, 아니면 null / only while playing, else null) | 연결 직후 / Right after connecting |
+| `SNAPSHOT` | `map[y][x]`(0~255), `players[{userId,x,y,nickname,colorIndex,ready,connected}]`, `movableBlocks[{id,x,y}]`, `status`, `hostId`, `settings{maxPlayers,roundTimeSeconds,mapId,mapName}`, `round{number,thinkingEndsAt,moveDeadline,actedUserIds,blockMovesLeft}`(게임 중일 때만, 아니면 null / only while playing, else null), `ranking[userId]`(지금까지 골인 순서 / goal arrival order so far) | 연결 직후 / Right after connecting |
 | `PLAYER_JOINED` | `userId`, `position`, `nickname`, `colorIndex`(0~3, 스폰 모서리와 같음 / same as spawn corner) | 누가 방에 들어옴 / Someone joined |
 | `PLAYER_LEFT` | `userId`, `hostId`(나간 뒤 방장 / host after the leave) | 누가 나감 / Someone left |
 | `PLAYER_READY` | `userId`, `ready` | 대기실에서 준비·취소 / Ready or cancel in the waiting room |
@@ -62,8 +62,9 @@ Positions are `{"x":..,"y":..}` with (0,0) at the top-left.
 | `ROUND_STARTED` | `thinkingEndsAt`, `moveDeadline` (epoch ms) | 라운드 시작. 생각 시간 끝 이후 이동 가능 / Round start; moves allowed after thinking time |
 | `PLAYER_MOVED` | `userId`, `from`, `to`, `hitWall{x,y,tile}`(부서지는 벽에 부딪혔을 때 새 칸 값, 없으면 null / new tile value of a breakable wall that was hit, else null) | 플레이어 이동 / A player moved |
 | `BLOCK_MOVED` | `blockId`, `from`, `to`, `movedBy`, `remainingBlockMoves`, `hitWall{x,y,tile}` | movable 블록 이동 / A movable block moved |
-| `ROUND_ENDED` | `notMoved[userId]` | 라운드 끝 / Round ended |
-| `GAME_ENDED` | `winnerIds[userId]` (지금은 항상 1명 / always one for now) | 게임 끝. 결과 화면을 위해 연결은 유지, 나가기 시 정리 / Game over; the stream stays open for the result screen and is cleaned up on leave |
+| `PLAYER_FINISHED` | `userId`, `rank`(1부터 / from 1) | 골 칸에 멈춤. 게임은 남은 사람끼리 계속됨 / A player stopped on a goal tile. The game goes on for the others |
+| `ROUND_ENDED` | `notMoved[userId]` (골인 안 한 사람만 / players still racing only) | 라운드 끝 / Round ended |
+| `GAME_ENDED` | `ranking[userId]`(골인 순서, 0번이 1등 / arrival order, index 0 is 1st), `winnerIds[userId]`(1등 1명 / the 1st place) | 게임 끝. 결과 화면을 위해 연결은 유지, 나가기 시 정리 / Game over; the stream stays open for the result screen and is cleaned up on leave |
 | `ROOM_RESET` | `state` (SNAPSHOT payload와 같음 / same as SNAPSHOT payload) | 누가 결과창에서 Replay를 눌러 방이 대기실로 돌아감(`POST /api/rooms/{code}/replay`). 아직 안 누른 사람은 결과창에 남음 / Someone pressed Replay and the room is a waiting room again. Players who have not pressed it stay on the result screen |
 
 `map`의 칸 값은 `maps/README.md`의 칸 바이트 정의를 따름.  
@@ -102,8 +103,8 @@ Payload classes are in `domain/room/dto/event`.
   SSE responses complete in an async dispatch, so `SecurityConfig` skips auth for `ASYNC` and `ERROR` dispatches (the JWT was already checked on the original request).
 - 응답에 `X-Accel-Buffering: no`를 넣어서 nginx 설정을 바꾸지 않아도 이벤트가 바로 전달됨.  
   The response sets `X-Accel-Buffering: no`, so nginx forwards events immediately without config changes.
-- 승자: 서버에 먼저 도착해 골 칸에서 멈춘 1명. 그 즉시 게임이 끝남. `GAME_ENDED`는 나중에 공동 승리 등을 넣을 수 있게 목록으로 둠.  
-  Winner: the first player whose move reaches the server and ends on a goal tile. The game ends right away. `GAME_ENDED` keeps a list so a shared win can be added later.
+- 순위: 골 칸에서 멈춘 순서. 같은 라운드면 서버에 먼저 도착한 요청이 앞 순위. 모두 골인해야 게임이 끝남.  
+  Ranking: the order players stop on a goal tile. Within a round, the request that reaches the server first ranks higher. The game ends once everyone has finished.
 - 미정: 시간 안에 이동하지 않은 플레이어 처리. 지금은 그 라운드를 건너뛰고 `ROUND_ENDED.notMoved`에만 넣음.  
   Undecided: players who do not move in time. For now they just skip the round and are listed in `ROUND_ENDED.notMoved`.
 
@@ -121,8 +122,10 @@ Payload classes are in `domain/room/dto/event`.
    Each player can move blocks twice per game. After that, `ROOM4098`.
 5. 전원 행동 또는 `moveDeadline` 도달 → `ROUND_ENDED` → 다음 `ROUND_STARTED`. 게임 중 누가 나가면 남은 사람 기준으로 다시 판단.  
    Everyone acted or `moveDeadline` passed → `ROUND_ENDED` → next `ROUND_STARTED`. If someone leaves mid-game, it is checked again for those left.
-6. 골 칸(상위 4비트 `0100`)에서 멈추면 `GAME_ENDED`.  
-   Stopping on a goal tile (upper 4 bits `0100`) sends `GAME_ENDED`.
+6. 골 칸(상위 4비트 `0100`)에서 멈추면 `PLAYER_FINISHED`. 골인한 플레이어는 더 행동하지 않고(`ROOM40911`) 다른 플레이어를 막지 않음. 라운드는 아직 골인 안 한 사람 기준으로 진행.  
+   Stopping on a goal tile (upper 4 bits `0100`) sends `PLAYER_FINISHED`. A finished player no longer acts (`ROOM40911`) and no longer blocks others. Rounds only wait for players still racing.
+7. 마지막 플레이어까지 골인하면(또는 남은 사람이 나가면) `GAME_ENDED`에 전체 순위.  
+   When the last player finishes (or the last ones racing leave), `GAME_ENDED` carries the full ranking.
 
 이동 코드에서 쓰는 법 / How the move code uses it:
 
