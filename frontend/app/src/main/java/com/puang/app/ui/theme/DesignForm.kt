@@ -94,6 +94,15 @@ fun DesignScope.DesignText(
     align: TextAlign = TextAlign.Center,
     fontFamily: FontFamily = ButtonFont,
 ) {
+    // Built out here: inside Box's content, DesignScope members such as textSize() can't be
+    // called implicitly (BoxScope's DSL marker hides the outer DesignScope receiver).
+    val style = TextStyle(
+        fontFamily = fontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = textSize(size),
+        color = color,
+        textAlign = align,
+    )
     Box(
         contentAlignment = when (align) {
             TextAlign.Start, TextAlign.Left -> Alignment.CenterStart
@@ -106,13 +115,7 @@ fun DesignScope.DesignText(
             text = text,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            style = TextStyle(
-                fontFamily = fontFamily,
-                fontWeight = FontWeight.Normal,
-                fontSize = textSize(size),
-                color = color,
-                textAlign = align,
-            ),
+            style = style,
         )
     }
 }
