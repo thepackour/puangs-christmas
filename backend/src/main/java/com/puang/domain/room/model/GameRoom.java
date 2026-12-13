@@ -25,6 +25,8 @@ public class GameRoom {
     private final Board board;
     private final RoundState roundState = new RoundState();
     private RoomStatus status = RoomStatus.WAITING;
+    /** How many players the current game started with. 1 means a solo game. */
+    private int playersAtStart;
     private RoomSettings settings;
     /** The premade map picked in settings, or null for a blank map (tests, maps missing). */
     private GameMap gameMap;
@@ -74,6 +76,7 @@ public class GameRoom {
     /** Starts the game: clears ready, arrivals and the round state (round 0, block moves refilled). */
     public void start() {
         status = RoomStatus.PLAYING;
+        playersAtStart = lobby.size();
         board.clearFinished();
         lobby.clearReady();
         roundState.reset(lobby.getMemberIds());

@@ -39,6 +39,8 @@ import org.springframework.stereotype.Service;
  *   -> ROUND_ENDED -> next ROUND_STARTED ...
  * A player whose move ends on a goal tile finishes: PLAYER_FINISHED with their rank (arrival order).
  * Finished players no longer act or block anyone. When every player has finished: GAME_ENDED with the ranking.
+ * In a game that started with 2 or more players, the last one still racing does not play alone:
+ * they take the last place right away (PLAYER_FINISHED) and the game ends. A solo game goes on until the goal.
  * </pre>
  *
  * Every change happens inside {@code synchronized (room)}, so actions are applied in the
@@ -206,9 +208,16 @@ public class RoundService {
     /**
      * Ends the game if nobody is racing anymore, otherwise ends the round early
      * once every player still racing has acted.
+     * If only one player is left racing in a game that started with others, they take the last place.
      */
     private void continueOrEnd(GameRoom room) {
         List<Long> racing = room.getRacingMemberIds();
+        if (racing.size() == 1 && room.getPlayersAtStart() >= 2) {
+            Long last = racing.get(0);
+            int rank = room.getBoard().markFinished(last);
+            send(room, GameEventType.PLAYER_FINISHED, new PlayerFinishedPayload(last, rank));
+            racing = List.of();
+        }
         if (racing.isEmpty()) {
             endGame(room);
         } else if (room.getRoundState().allActed(racing)) {
