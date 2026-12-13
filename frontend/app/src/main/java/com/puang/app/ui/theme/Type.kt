@@ -15,7 +15,17 @@ val PixelFont = FontFamily(
     Font(R.font.pixelify_sans_bold, FontWeight.Bold),
 )
 
-/** Material's default sizes, all in the pixel font. */
+/**
+ * Font for button labels: DungGeunMo + Fixedsys by CACTUS (public domain, free for commercial use).
+ * https://cactus.tistory.com/193 . res/font/dunggeunmo.ttf keeps only Latin letters, digits and
+ * punctuation to keep the app small, since all in-app text is English.
+ * It has a single weight, so use FontWeight.Normal (bold would be faked and blur the pixels).
+ */
+val ButtonFont = FontFamily(
+    Font(R.font.dunggeunmo, FontWeight.Normal),
+)
+
+/** Material's default sizes, all in the pixel font. labelLarge is what Material buttons use. */
 val Typography = Typography().run {
     copy(
         displayLarge = displayLarge.copy(fontFamily = PixelFont),
@@ -30,7 +40,7 @@ val Typography = Typography().run {
         bodyLarge = bodyLarge.copy(fontFamily = PixelFont),
         bodyMedium = bodyMedium.copy(fontFamily = PixelFont),
         bodySmall = bodySmall.copy(fontFamily = PixelFont),
-        labelLarge = labelLarge.copy(fontFamily = PixelFont),
+        labelLarge = labelLarge.copy(fontFamily = ButtonFont, fontWeight = FontWeight.Normal),
         labelMedium = labelMedium.copy(fontFamily = PixelFont),
         labelSmall = labelSmall.copy(fontFamily = PixelFont),
     )

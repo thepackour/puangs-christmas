@@ -109,8 +109,8 @@ fun PixelButton(
                 text = text,
                 color = textColor,
                 style = TextStyle(
-                    fontFamily = PixelFont,
-                    fontWeight = FontWeight.Bold,
+                    fontFamily = ButtonFont,
+                    fontWeight = FontWeight.Normal,
                     fontSize = fontSizeSp.sp,
                     shadow = Shadow(color = Color.White, offset = Offset(2f, 2f)),
                 ),

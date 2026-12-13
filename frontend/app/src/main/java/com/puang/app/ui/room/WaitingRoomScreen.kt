@@ -249,7 +249,7 @@ private fun StatusLabel(player: RoomPlayer) {
         player.ready -> "Ready" to MaterialTheme.colorScheme.tertiary
         else -> "Not ready" to MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Text(text = text, color = color, style = MaterialTheme.typography.labelLarge)
+    Text(text = text, color = color, style = MaterialTheme.typography.labelLarge.copy(fontFamily = PixelFont))
 }
 
 @Composable
