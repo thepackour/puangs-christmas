@@ -29,6 +29,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -276,6 +277,8 @@ fun GameBoard(
             }
             state.playerIds.forEach { userId ->
                 val pos = state.room.players[userId] ?: return@forEach
+                // A player on the goal stays there faded: they are done and no longer block anyone.
+                val finished = state.room.isFinished(userId)
                 AnimatedCell(id = "player-$userId", pos = pos, origin = origin, cell = cell) { offset ->
                     PlayerToken(
                         colorIndex = state.colorOf(userId),
@@ -283,7 +286,8 @@ fun GameBoard(
                         cellDp = cellDp,
                         modifier = Modifier
                             .offset { offset() }
-                            .size(cellDp),
+                            .size(cellDp)
+                            .alpha(if (finished) 0.45f else 1f),
                     )
                 }
             }
@@ -537,6 +541,7 @@ private fun previewPath(state: GameUiState, target: MoveTarget, dir: Direction):
         MoveTarget.Me -> state.myPosition
         is MoveTarget.Block -> room.blocks[target.id]
     } ?: return emptyList()
-    val occupied = (room.players.values + room.blocks.values).toSet() - from
+    val racing = room.players.filterKeys { !room.isFinished(it) }.values
+    val occupied = (racing + room.blocks.values).toSet() - from
     return previewSlide(room.map, from, dir, occupied)
 }

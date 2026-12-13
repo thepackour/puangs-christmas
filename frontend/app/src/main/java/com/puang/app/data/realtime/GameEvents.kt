@@ -38,6 +38,8 @@ data class RoomSnapshot(
     val settings: RoomSettings = RoomSettings(),
     /** Null before the game starts. */
     val round: RoundInfo? = null,
+    /** Players who reached the goal so far, in arrival order (index 0 is 1st place). */
+    val ranking: List<Long> = emptyList(),
 ) {
     /**
      * Round state, for an app that (re)connects mid-game.
@@ -122,8 +124,16 @@ data class BlockMoved(
 @Serializable
 data class RoundEnded(val notMoved: List<Long> = emptyList())
 
+/** A player stopped on a goal tile. [rank] starts at 1. The game goes on for the others. */
 @Serializable
-data class GameEnded(val winnerIds: List<Long>)
+data class PlayerFinished(val userId: Long, val rank: Int)
+
+/** Sent once every player has reached the goal. [ranking] is in arrival order, index 0 is 1st place. */
+@Serializable
+data class GameEnded(
+    val winnerIds: List<Long> = emptyList(),
+    val ranking: List<Long> = emptyList(),
+)
 
 /** One decoded event from the stream. */
 data class GameEvent(
@@ -143,6 +153,7 @@ data class GameEvent(
         data class RoundStart(val data: RoundStarted) : Payload
         data class Moved(val data: PlayerMoved) : Payload
         data class BlockMove(val data: BlockMoved) : Payload
+        data class Finished(val data: PlayerFinished) : Payload
         data class RoundEnd(val data: RoundEnded) : Payload
         data class Ended(val data: GameEnded) : Payload
 
@@ -166,6 +177,7 @@ data class GameEvent(
                 "ROUND_STARTED" -> Payload.RoundStart(json.decodeFromJsonElement(p))
                 "PLAYER_MOVED" -> Payload.Moved(json.decodeFromJsonElement(p))
                 "BLOCK_MOVED" -> Payload.BlockMove(json.decodeFromJsonElement(p))
+                "PLAYER_FINISHED" -> Payload.Finished(json.decodeFromJsonElement(p))
                 "ROUND_ENDED" -> Payload.RoundEnd(
                     if (p is JsonNull) RoundEnded() else json.decodeFromJsonElement(p)
                 )

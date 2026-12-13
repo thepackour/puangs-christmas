@@ -28,10 +28,20 @@ data class RoomState(
     /** Epoch ms on the server clock. Compare with [serverNow]. */
     val thinkingEndsAt: Long = 0,
     val moveDeadline: Long = 0,
-    val winnerIds: List<Long> = emptyList(),
+    /** Players who reached the goal, in arrival order (index 0 is 1st place). */
+    val ranking: List<Long> = emptyList(),
     /** serverTime - local time of the latest event, to turn deadlines into local countdowns. */
     val clockOffsetMillis: Long = 0,
 ) {
+    /** 1st place once the game is over, otherwise empty. */
+    val winnerIds: List<Long> get() = if (phase == RoomPhase.GameOver) ranking.take(1) else emptyList()
+
+    /** True once the player has reached the goal. They no longer act or block anyone. */
+    fun isFinished(userId: Long): Boolean = userId in ranking
+
+    /** 1 for the first to arrive, null if not finished yet. */
+    fun rankOf(userId: Long): Int? = ranking.indexOf(userId).takeIf { it >= 0 }?.plus(1)
+
     /** Current server time estimated from the local clock. */
     fun serverNow(localNow: Long = System.currentTimeMillis()): Long = localNow + clockOffsetMillis
 
@@ -51,6 +61,8 @@ data class RoomState(
             is GameEvent.Payload.Left -> base.copy(
                 players = players - p.data.userId,
                 playerInfo = playerInfo - p.data.userId,
+                // The server drops a player who leaves mid-game from the ranking; keep the final one.
+                ranking = if (phase == RoomPhase.GameOver) ranking else ranking - p.data.userId,
                 hostId = p.data.hostId ?: hostId,
             )
             is GameEvent.Payload.Connection -> base.copy(
@@ -79,8 +91,14 @@ data class RoomState(
                 actedUserIds = actedUserIds + p.data.movedBy,
                 map = map.withTile(p.data.hitWall),
             )
+            is GameEvent.Payload.Finished -> base.copy(
+                ranking = if (p.data.userId in ranking) ranking else ranking + p.data.userId,
+            )
             is GameEvent.Payload.RoundEnd -> base.copy(phase = RoomPhase.RoundEnded)
-            is GameEvent.Payload.Ended -> base.copy(phase = RoomPhase.GameOver, winnerIds = p.data.winnerIds)
+            is GameEvent.Payload.Ended -> base.copy(
+                phase = RoomPhase.GameOver,
+                ranking = p.data.ranking.ifEmpty { p.data.winnerIds },
+            )
             is GameEvent.Payload.Unknown -> base
         }
     }
@@ -101,6 +119,7 @@ data class RoomState(
             actedUserIds = r?.actedUserIds?.toSet() ?: actedUserIds,
             thinkingEndsAt = r?.thinkingEndsAt ?: thinkingEndsAt,
             moveDeadline = r?.moveDeadline ?: moveDeadline,
+            ranking = s.ranking,
             phase = when {
                 s.status == "ENDED" -> RoomPhase.GameOver
                 // phaseAt() turns it into Moving once the thinking time is over.
