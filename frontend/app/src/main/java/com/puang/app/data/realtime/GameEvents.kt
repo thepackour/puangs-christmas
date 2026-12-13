@@ -61,6 +61,8 @@ data class RoomSnapshot(
         val nickname: String? = null,
         val colorIndex: Int = 0,
         val ready: Boolean = false,
+        /** False while this player's app is disconnected. */
+        val connected: Boolean = true,
     )
 
     @Serializable
@@ -81,6 +83,10 @@ data class PlayerLeft(val userId: Long, val hostId: Long? = null)
 
 @Serializable
 data class PlayerReady(val userId: Long, val ready: Boolean)
+
+/** A player's app lost ([connected] false) or got back its connection. They stay in the room. */
+@Serializable
+data class PlayerConnection(val userId: Long, val connected: Boolean)
 
 @Serializable
 data class GameStarted(val state: RoomSnapshot)
@@ -131,6 +137,7 @@ data class GameEvent(
         data class Joined(val data: PlayerJoined) : Payload
         data class Left(val data: PlayerLeft) : Payload
         data class Ready(val data: PlayerReady) : Payload
+        data class Connection(val data: PlayerConnection) : Payload
         data class SettingsChanged(val data: RoomSettings) : Payload
         data class Started(val data: GameStarted) : Payload
         data class RoundStart(val data: RoundStarted) : Payload
@@ -153,6 +160,7 @@ data class GameEvent(
                 "PLAYER_JOINED" -> Payload.Joined(json.decodeFromJsonElement(p))
                 "PLAYER_LEFT" -> Payload.Left(json.decodeFromJsonElement(p))
                 "PLAYER_READY" -> Payload.Ready(json.decodeFromJsonElement(p))
+                "PLAYER_CONNECTION" -> Payload.Connection(json.decodeFromJsonElement(p))
                 "ROOM_SETTINGS_CHANGED" -> Payload.SettingsChanged(json.decodeFromJsonElement(p))
                 "GAME_STARTED" -> Payload.Started(json.decodeFromJsonElement(p))
                 "ROUND_STARTED" -> Payload.RoundStart(json.decodeFromJsonElement(p))

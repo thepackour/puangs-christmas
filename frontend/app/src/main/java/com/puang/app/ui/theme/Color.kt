@@ -34,3 +34,6 @@ val SnowBlue = Color(0xFFDBF0FF)
 val SnowShadow = Color(0xFF8A9BBF)
 
 val ErrorRed = Color(0xFFFF6B6B)
+
+/** Name of a player whose app is disconnected. */
+val OfflineGray = Color(0xFF9E9E9E)

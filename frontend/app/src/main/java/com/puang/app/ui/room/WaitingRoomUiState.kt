@@ -46,7 +46,10 @@ data class WaitingRoomUiState(
                 hostId = s.hostId,
                 settings = s.settings,
                 players = s.players.map {
-                    RoomPlayer(it.userId, it.nickname, it.colorIndex, it.ready, host = it.userId == s.hostId)
+                    RoomPlayer(
+                        it.userId, it.nickname, it.colorIndex, it.ready,
+                        host = it.userId == s.hostId, connected = it.connected,
+                    )
                 },
                 gameStarted = gameStarted || s.status == "PLAYING",
             )
@@ -71,6 +74,9 @@ data class WaitingRoomUiState(
         }
 
         is GameEvent.Payload.Ready -> withReady(p.data.userId, p.data.ready)
+        is GameEvent.Payload.Connection -> copy(
+            players = players.map { if (it.userId == p.data.userId) it.copy(connected = p.data.connected) else it },
+        )
         is GameEvent.Payload.SettingsChanged -> copy(settings = p.data)
         is GameEvent.Payload.Started -> copy(gameStarted = true)
         else -> this

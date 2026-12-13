@@ -53,6 +53,9 @@ data class GameUiState(
 
     fun colorOf(userId: Long): Int = room.playerInfo[userId]?.colorIndex ?: 0
 
+    /** False while the player's app is disconnected. */
+    fun isConnected(userId: Long): Boolean = room.playerInfo[userId]?.connected ?: true
+
     /** True if a swipe may be sent at [serverNow]: moving phase, not acted yet, nothing in flight. */
     fun canAct(serverNow: Long): Boolean =
         !sending && !iActed && room.phaseAt(serverNow) == RoomPhase.Moving

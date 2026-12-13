@@ -3,8 +3,8 @@ package com.puang.app.data.realtime
 /** Where the room is in the game flow, as far as the stream has told us. */
 enum class RoomPhase { Waiting, Thinking, Moving, RoundEnded, GameOver }
 
-/** Name and color of a player in the room. */
-data class PlayerInfo(val nickname: String?, val colorIndex: Int)
+/** Name and color of a player in the room. [connected] is false while their app is disconnected. */
+data class PlayerInfo(val nickname: String?, val colorIndex: Int, val connected: Boolean = true)
 
 /**
  * Room state built only from stream events. The in-game screen can draw from this directly:
@@ -53,6 +53,11 @@ data class RoomState(
                 playerInfo = playerInfo - p.data.userId,
                 hostId = p.data.hostId ?: hostId,
             )
+            is GameEvent.Payload.Connection -> base.copy(
+                playerInfo = playerInfo[p.data.userId]
+                    ?.let { playerInfo + (p.data.userId to it.copy(connected = p.data.connected)) }
+                    ?: playerInfo,
+            )
             // Waiting room only; the waiting room screen keeps its own state for these.
             is GameEvent.Payload.Ready, is GameEvent.Payload.SettingsChanged -> base
             is GameEvent.Payload.RoundStart -> base.copy(
@@ -89,7 +94,7 @@ data class RoomState(
         return copy(
             map = s.map,
             players = s.players.associate { it.userId to Position(it.x, it.y) },
-            playerInfo = s.players.associate { it.userId to PlayerInfo(it.nickname, it.colorIndex) },
+            playerInfo = s.players.associate { it.userId to PlayerInfo(it.nickname, it.colorIndex, it.connected) },
             blocks = s.movableBlocks.associate { it.id to Position(it.x, it.y) },
             hostId = s.hostId,
             remainingBlockMoves = r?.blockMovesLeft ?: remainingBlockMoves,

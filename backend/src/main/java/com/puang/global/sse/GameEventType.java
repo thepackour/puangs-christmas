@@ -13,6 +13,8 @@ public enum GameEventType {
     PLAYER_READY,
     /** The host changed max players or round time. */
     ROOM_SETTINGS_CHANGED,
+    /** A player's app lost or got back its connection. The player stays in the room. */
+    PLAYER_CONNECTION,
     GAME_STARTED,
     ROUND_STARTED,
     PLAYER_MOVED,
