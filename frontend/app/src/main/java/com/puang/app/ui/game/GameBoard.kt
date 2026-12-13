@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -71,6 +72,18 @@ private val PreviewColor = Color(0xFF6B62C9)
  */
 private const val ASSET_CELL = 192f
 
+/**
+ * Where players' feet and tree trunks stand, as a fraction of the cell from its top:
+ * halfway between the cell's middle (0.5) and its bottom edge (about 0.92).
+ */
+private const val STAND_Y = 0.71f
+
+/** zIndex of the slide preview and arrows, above every map row. */
+private const val OVERLAY_Z = 100f
+
+/** Trees are drawn bigger than the other assets so they stand out over the cell above. */
+private const val TREE_SCALE = 1.5f
+
 /** Map sprites, loaded once per composition. */
 private class MapSprites(
     val floorLight: ImageBitmap,
@@ -83,13 +96,16 @@ private class MapSprites(
 )
 
 /**
- * Where an asset touches the ground, in asset pixels: [centerX] is the x that goes on the middle
- * of the cell (the trunk or the middle of the object, measured from each image, not the image's
- * own middle since shadows stick out to one side), and the image's bottom edge sits on the cell's bottom.
+ * Where an asset stands, in asset pixels, measured from each image (not the image's own middle,
+ * since shadows stick out to one side).
+ * - Trees: the bottom of the trunk goes on [STAND_Y] of the cell; they can cover the cell above.
+ * - Bushes, ice and the box: [x] goes on the middle of the cell and the image's bottom edge on the cell's bottom.
  */
 private object Anchor {
-    const val SMALL_TREE = 101f // tree_2.png, 180 wide
-    const val BIG_TREE = 93f // tree_1.png, 172 wide
+    const val SMALL_TREE_X = 100f // tree_2.png, 180×192: trunk middle
+    const val SMALL_TREE_Y = 183f // bottom of the trunk
+    const val BIG_TREE_X = 96f // tree_1.png, 172×240
+    const val BIG_TREE_Y = 227f
     const val SMALL_BUSH = 92f // bush_1.png, 184 wide
     const val BIG_BUSH = 180f // bush_2.png, 360 wide: goes on the line between its two cells
     const val ICE = 78f // ice_1.png, 160 wide
@@ -251,19 +267,25 @@ fun GameBoard(
                 bigBush = ImageBitmap.imageResource(R.drawable.bush_2),
                 ice = ImageBitmap.imageResource(R.drawable.ice_1),
             )
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val map = state.room.map
-                // Snow floor first, then objects row by row so lower rows overlap the ones above.
+            val map = state.room.map
+            // Draw order: snow floor, then each row's objects and the players/blocks standing in
+            // that row (zIndex = row), so things further down cover the taller sprites above them.
+            Canvas(modifier = Modifier.fillMaxSize().zIndex(-1f)) {
                 map.forEachIndexed { y, row ->
                     row.indices.forEach { x ->
                         drawFloor(x, y, Offset(origin.x + x * cell, origin.y + y * cell), cell, sprites)
                     }
                 }
-                map.forEachIndexed { y, row ->
+            }
+            map.forEachIndexed { y, row ->
+                Canvas(modifier = Modifier.fillMaxSize().zIndex(y.toFloat())) {
                     row.forEachIndexed { x, value ->
                         drawMapObject(value, Offset(origin.x + x * cell, origin.y + y * cell), cell, sprites)
                     }
                 }
+            }
+            // Slide preview and arrows stay above everything.
+            Canvas(modifier = Modifier.fillMaxSize().zIndex(OVERLAY_Z)) {
                 // Slide preview: dots on the path, a ring on the stop cell.
                 preview?.let { p ->
                     p.path.forEachIndexed { i, pos ->
@@ -290,7 +312,8 @@ fun GameBoard(
                         dragging = (preview?.target as? MoveTarget.Block)?.id == id,
                         modifier = Modifier
                             .offset { offset() }
-                            .size(cellDp),
+                            .size(cellDp)
+                            .zIndex(pos.y + 0.5f),
                     )
                 }
             }
@@ -306,7 +329,8 @@ fun GameBoard(
                         alpha = if (finished) 0.45f else 1f,
                         modifier = Modifier
                             .offset { offset() }
-                            .size(cellDp),
+                            .size(cellDp)
+                            .zIndex(pos.y + 0.5f),
                     )
                 }
             }
@@ -331,7 +355,8 @@ fun GameBoard(
                                         (origin.y + pos.y * cell).roundToInt(),
                                     )
                                 }
-                                .size(cellDp),
+                                .size(cellDp)
+                                .zIndex(OVERLAY_Z),
                         )
                     }
                 }
@@ -409,7 +434,7 @@ private const val WALK_FRAME_MILLIS = 70L
 /**
  * A player: Puang from the sprite sheet standing on a shadow in the player's color, so 4 players
  * tell apart. Puang faces the way it last moved (front at the start) and walks while it slides.
- * The sprite is taller than a cell and sticks out above it. Drawn with [alpha] instead of an alpha
+ * The feet stand on [STAND_Y] of the cell and the body sticks out over the cell above. Drawn with [alpha] instead of an alpha
  * modifier, since a faded layer would cut off the part outside the cell.
  */
 @Composable
@@ -447,7 +472,8 @@ private fun PlayerToken(
         val cell = size.width
         val scale = cell / ASSET_CELL
         val centerX = cell / 2f
-        val feetY = cell * 0.92f
+        // Feet a bit below the middle of the cell; the body covers the cell above.
+        val feetY = cell * STAND_Y
 
         // Colored shadow under the feet, with a white ring on my own character.
         val shadowSize = Size(cell * 0.66f, cell * 0.22f)
@@ -515,11 +541,12 @@ private fun DrawScope.drawFloor(x: Int, y: Int, topLeft: Offset, cell: Float, sp
 private fun DrawScope.drawMapObject(value: Int, topLeft: Offset, cell: Float, sprites: MapSprites) {
     val low = value and 0x0F
     val ground = topLeft + Offset(cell / 2f, cell)
+    val stand = topLeft + Offset(cell / 2f, cell * STAND_Y)
     when ((value shr 4) and 0x0F) {
         0 -> Unit
         1 -> when (low) {
-            0 -> drawAnchored(sprites.smallTree, Anchor.SMALL_TREE, ground, cell)
-            1 -> drawAnchored(sprites.bigTree, Anchor.BIG_TREE, ground, cell)
+            0 -> drawAnchored(sprites.smallTree, Anchor.SMALL_TREE_X, stand, cell, Anchor.SMALL_TREE_Y, TREE_SCALE)
+            1 -> drawAnchored(sprites.bigTree, Anchor.BIG_TREE_X, stand, cell, Anchor.BIG_TREE_Y, TREE_SCALE)
             2 -> drawAnchored(sprites.smallBush, Anchor.SMALL_BUSH, ground, cell)
             // Big bush: one image over both cells, drawn from the left half on the line between them.
             3 -> drawAnchored(sprites.bigBush, Anchor.BIG_BUSH, topLeft + Offset(cell, cell), cell)
@@ -534,26 +561,28 @@ private fun DrawScope.drawMapObject(value: Int, topLeft: Offset, cell: Float, sp
 }
 
 /**
- * Draws [bitmap] at the shared asset scale with its [anchorX] (asset pixels) on [ground].x
- * and its bottom edge on [ground].y.
+ * Draws [bitmap] at the shared asset scale (times [sizeScale]) so that its point
+ * ([anchorX], [anchorY]) in asset pixels lands on [ground]. [anchorY] defaults to the bottom edge.
  */
 private fun DrawScope.drawAnchored(
     bitmap: ImageBitmap,
     anchorX: Float,
     ground: Offset,
     cell: Float,
+    anchorY: Float = bitmap.height.toFloat(),
+    sizeScale: Float = 1f,
     alpha: Float = 1f,
 ) {
-    val scale = cell / ASSET_CELL
+    val scale = cell / ASSET_CELL * sizeScale
     val left = ground.x - anchorX * scale
-    val top = ground.y - bitmap.height * scale
+    val top = ground.y - anchorY * scale
     val dstOffset = IntOffset(left.roundToInt(), top.roundToInt())
     drawImage(
         image = bitmap,
         dstOffset = dstOffset,
         dstSize = IntSize(
             (left + bitmap.width * scale).roundToInt() - dstOffset.x,
-            ground.y.roundToInt() - dstOffset.y,
+            (top + bitmap.height * scale).roundToInt() - dstOffset.y,
         ),
         alpha = alpha,
         filterQuality = FilterQuality.None,
