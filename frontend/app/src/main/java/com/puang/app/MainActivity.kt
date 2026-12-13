@@ -39,9 +39,10 @@ import com.puang.app.ui.signup.SignUpScreen
 import com.puang.app.ui.signup.SignUpViewModel
 import com.puang.app.ui.theme.AppTheme
 import com.puang.app.ui.theme.NightBackground
+import com.puang.app.ui.title.TitleScreen
 
 /** Screens the app can show. Replace with Navigation Compose once there are more screens. */
-private enum class Screen { Login, SignUp, Lobby, WaitingRoom, Game }
+private enum class Screen { Title, Login, SignUp, Lobby, WaitingRoom, Game }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,10 +56,9 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             AppTheme {
-                // Skip login if a token is already saved. Expiry is handled once refresh is added.
-                var screen by rememberSaveable {
-                    mutableStateOf(if (tokenStore.accessToken != null) Screen.Lobby else Screen.Login)
-                }
+                // Always opens on the title screen; "start" skips login if a token is already saved.
+                // Expiry is handled once refresh is added.
+                var screen by rememberSaveable { mutableStateOf(Screen.Title) }
                 // Room the user is in, for the waiting room and game screens.
                 var roomCode by rememberSaveable { mutableStateOf<String?>(null) }
                 // Bumped on logout so login/sign-up/lobby get fresh ViewModels (old ones still say "logged in").
@@ -81,6 +81,14 @@ class MainActivity : ComponentActivity() {
                 ) { innerPadding ->
                     val contentModifier = Modifier.padding(innerPadding)
                     when (screen) {
+                        Screen.Title -> TitleScreen(
+                            onStartClick = {
+                                screen = if (tokenStore.accessToken != null) Screen.Lobby else Screen.Login
+                            },
+                            // Drawn edge to edge like the mockup; the stage keeps its own margins.
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
                         Screen.Login -> LoginRoute(
                             sessionKey = session,
                             repository = repository,
