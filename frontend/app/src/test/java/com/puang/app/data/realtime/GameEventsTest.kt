@@ -100,4 +100,17 @@ class GameEventsTest {
         state = state.reduce(event("ROUND_STARTED", """{"thinkingEndsAt":6000,"moveDeadline":36000}""", round = 2))
         assertTrue(state.actedUserIds.isEmpty())
     }
+
+    @Test
+    fun player_connection_marks_player_offline_and_back() {
+        var state = RoomState().reduce(snapshot)
+        assertEquals(true, state.playerInfo[2]?.connected)
+
+        state = state.reduce(event("PLAYER_CONNECTION", """{"userId":2,"connected":false}"""))
+        assertEquals(false, state.playerInfo[2]?.connected)
+        assertEquals(2, state.players.size) // still in the room
+
+        state = state.reduce(event("PLAYER_CONNECTION", """{"userId":2,"connected":true}"""))
+        assertEquals(true, state.playerInfo[2]?.connected)
+    }
 }
