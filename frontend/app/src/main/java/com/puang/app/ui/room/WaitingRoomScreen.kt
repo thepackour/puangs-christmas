@@ -35,7 +35,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.puang.app.R
 import com.puang.app.data.RoomPlayer
 import com.puang.app.data.RoomSettings
 import com.puang.app.ui.theme.AppTheme
@@ -44,7 +43,7 @@ import com.puang.app.ui.theme.LANDSCAPE_PREVIEW
 import com.puang.app.ui.theme.PixelButton
 import com.puang.app.ui.theme.PixelButtonStyle
 import com.puang.app.ui.theme.PixelFont
-import com.puang.app.ui.theme.PixelImage
+import com.puang.app.ui.theme.PuangAvatar
 import com.puang.app.ui.theme.playerColor
 
 /**
@@ -226,7 +225,7 @@ private fun PlayerRow(player: RoomPlayer, isMe: Boolean) {
                     .alpha(if (player.connected) 1f else 0.4f)
                     .background(color.copy(alpha = 0.8f), CircleShape),
             ) {
-                PixelImage(R.drawable.sprite_puang, contentDescription = null, modifier = Modifier.size(26.dp))
+                PuangAvatar(modifier = Modifier.size(26.dp))
             }
             Spacer(Modifier.width(12.dp))
             Text(
