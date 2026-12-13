@@ -4,6 +4,7 @@ package com.puang.domain.room.service;
 import com.puang.domain.map.exception.MapErrorCode;
 import com.puang.domain.map.model.GameMap;
 import com.puang.domain.map.repository.MapRepository;
+import com.puang.domain.map.service.MapGenerator;
 import com.puang.domain.room.dto.CreateRoomResponse;
 import com.puang.domain.room.dto.RoomResponse;
 import com.puang.domain.room.dto.RoomSettingsRequest;
@@ -53,6 +54,7 @@ public class RoomService {
     private final SseHub sseHub;
     private final RoundService roundService;
     private final MapRepository mapRepository;
+    private final MapGenerator mapGenerator;
     private final SecureRandom random = new SecureRandom();
 
     /**
@@ -211,6 +213,9 @@ public class RoomService {
             if (!lobby.allGuestsReady()) {
                 throw new ProjectException(RoomErrorCode.PLAYERS_NOT_READY);
             }
+            if (isRandomMap(room)) {
+                room.changeMap(newRandomMap());
+            }
             room.start();
             send(room, GameEventType.GAME_STARTED, new GameStartedPayload(RoomSnapshotPayload.from(room)));
             roundService.startFirstRound(room);
@@ -235,6 +240,10 @@ public class RoomService {
                 case ENDED -> {
                     roundService.cancelTimer(room.getCode());
                     room.backToWaiting();
+                    if (isRandomMap(room)) {
+                        // Hide the last game's map again; the next start makes a new one.
+                        room.changeMap(MapGenerator.placeholder());
+                    }
                     send(room, GameEventType.ROOM_RESET, new RoomResetPayload(RoomSnapshotPayload.from(room)));
                 }
                 case WAITING -> {
@@ -291,9 +300,28 @@ public class RoomService {
         sseHub.sendToRoom(GameEvent.of(type, room.getCode(), room.getRoundState().getNumber(), payload));
     }
 
+    /** A premade map, or the "Random" placeholder (the real random map is made at game start). */
     private GameMap findMap(String mapId) {
+        if (MapGenerator.RANDOM_ID.equals(mapId)) {
+            return MapGenerator.placeholder();
+        }
         return mapRepository.findById(mapId)
                 .orElseThrow(() -> new ProjectException(MapErrorCode.MAP_NOT_FOUND));
+    }
+
+    private boolean isRandomMap(GameRoom room) {
+        return MapGenerator.RANDOM_ID.equals(room.getSettings().mapId());
+    }
+
+    /**
+     * A new random map. If no fair one was found, the default premade map is used under the
+     * "Random" id, so the room keeps "Random" picked for the next game.
+     */
+    private GameMap newRandomMap() {
+        return mapGenerator.generate()
+                .or(() -> mapRepository.findDefault().map(m -> new GameMap(MapGenerator.RANDOM_ID,
+                        MapGenerator.RANDOM_NAME, m.tiles(), m.goal(), m.spawns(), m.movableBlocks())))
+                .orElseGet(MapGenerator::placeholder);
     }
 
     private String findNickname(Long userId) {

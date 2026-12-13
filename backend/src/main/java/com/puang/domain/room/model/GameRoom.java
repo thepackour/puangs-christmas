@@ -114,7 +114,7 @@ public class GameRoom {
      *
      * @param maxPlayers       2 to {@link #MAX_PLAYERS_LIMIT} (4, one per map corner)
      * @param roundTimeSeconds time limit of one round in seconds (moves only, the thinking time is extra)
-     * @param mapId            id of the premade map (see MapRepository), null for a blank map
+     * @param mapId            id of the premade map (see MapRepository) or "random" (see MapGenerator), null for a blank map
      */
     public record RoomSettings(int maxPlayers, int roundTimeSeconds, String mapId) {
         public static final int MIN_PLAYERS_LIMIT = 2;

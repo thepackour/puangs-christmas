@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.puang.domain.map.repository.MapRepository;
+import com.puang.domain.map.service.MapGenerator;
 import com.puang.domain.room.dto.RoomResponse;
 import com.puang.domain.room.dto.RoomSettingsRequest;
 import com.puang.domain.room.exception.RoomErrorCode;
@@ -30,7 +31,7 @@ class RoomServiceTest {
         UserRepository userRepository = mock(UserRepository.class);
         when(userRepository.findById(anyLong())).thenAnswer(inv ->
                 Optional.of(User.create("u" + inv.getArgument(0) + "@test.com", "pw", "user" + inv.getArgument(0))));
-        roomService = new RoomService(new RoomRepository(), userRepository, mock(SseHub.class), mock(RoundService.class), new MapRepository());
+        roomService = new RoomService(new RoomRepository(), userRepository, mock(SseHub.class), mock(RoundService.class), new MapRepository(), new MapGenerator());
     }
 
 

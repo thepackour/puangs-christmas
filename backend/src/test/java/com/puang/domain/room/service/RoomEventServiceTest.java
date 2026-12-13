@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.puang.domain.map.repository.MapRepository;
+import com.puang.domain.map.service.MapGenerator;
 import com.puang.domain.room.dto.RoomResponse;
 import com.puang.domain.room.dto.event.PlayerConnectionPayload;
 import com.puang.domain.room.repository.RoomRepository;
@@ -38,7 +39,7 @@ class RoomEventServiceTest {
                 Optional.of(User.create("u" + inv.getArgument(0) + "@test.com", "pw", "user" + inv.getArgument(0))));
         RoomRepository roomRepository = new RoomRepository();
         sseHub = mock(SseHub.class);
-        roomService = new RoomService(roomRepository, userRepository, sseHub, mock(RoundService.class), new MapRepository());
+        roomService = new RoomService(roomRepository, userRepository, sseHub, mock(RoundService.class), new MapRepository(), new MapGenerator());
         events = new RoomEventService(roomService, roomRepository, sseHub);
 
         code = roomService.createRoom(1L, null).code();

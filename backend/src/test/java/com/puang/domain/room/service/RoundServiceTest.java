@@ -20,6 +20,7 @@ import com.puang.domain.room.model.GameRoom;
 import com.puang.domain.room.model.RoomPlayer;
 import com.puang.domain.room.model.RoundState;
 import com.puang.domain.map.repository.MapRepository;
+import com.puang.domain.map.service.MapGenerator;
 import com.puang.domain.room.repository.RoomRepository;
 import com.puang.domain.room.service.RoundService.ActionType;
 import com.puang.domain.user.entity.User;
@@ -66,7 +67,7 @@ class RoundServiceTest {
                 .thenAnswer(inv -> (ScheduledFuture) mock(ScheduledFuture.class));
 
         roundService = new RoundService(roomRepository, sseHub, clock, timer);
-        roomService = new RoomService(roomRepository, userRepository, sseHub, roundService, MapRepository.of());
+        roomService = new RoomService(roomRepository, userRepository, sseHub, roundService, MapRepository.of(), new MapGenerator());
 
         // Two players, 30 s rounds, game started.
         code = roomService.createRoom(1L, new RoomSettingsRequest(2, 30)).code();
