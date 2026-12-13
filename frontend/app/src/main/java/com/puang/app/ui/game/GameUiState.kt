@@ -32,8 +32,12 @@ data class GameUiState(
     val errorMessage: String? = null,
     val log: List<LogEntry> = emptyList(),
     val showLeaveDialog: Boolean = false,
+    /** A Replay request is on its way to the server. */
+    val replaying: Boolean = false,
     /** Navigation results: the screen leaves when one of these is set. */
     val leftRoom: Boolean = false,
+    /** Replay worked: go back to this room's waiting room. */
+    val backToRoom: Boolean = false,
     val loggedOut: Boolean = false,
 ) {
     val myPosition: Position? get() = myUserId?.let { room.players[it] }

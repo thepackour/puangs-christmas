@@ -22,6 +22,7 @@ public enum RoomErrorCode implements BaseErrorCode {
     ALREADY_ACTED(HttpStatus.CONFLICT, "ROOM4097", "You already acted this round."),
     NO_BLOCK_MOVES_LEFT(HttpStatus.CONFLICT, "ROOM4098", "You have no block moves left."),
     CANNOT_MOVE(HttpStatus.CONFLICT, "ROOM4099", "Can't move that way. Something is right in front."),
+    GAME_NOT_ENDED(HttpStatus.CONFLICT, "ROOM40910", "The game is still in progress."),
     BLOCK_NOT_FOUND(HttpStatus.NOT_FOUND, "ROOM4041", "Movable block not found."),
     MAX_PLAYERS_BELOW_CURRENT(HttpStatus.BAD_REQUEST, "ROOM400", "Max players can't be lower than the current number of players.");
     

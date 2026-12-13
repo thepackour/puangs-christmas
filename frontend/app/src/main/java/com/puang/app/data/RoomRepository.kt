@@ -36,6 +36,13 @@ class RoomRepository(
         callNoResult("Start game") { api.startGame(it, code.normalized()) }
 
     /**
+     * Replay: turns the finished room back into a waiting room.
+     * Fine to call after someone else already did; the server then just returns the waiting room.
+     */
+    suspend fun replay(code: String): Result<RoomResponse> =
+        call("Replay") { api.replay(it, code.normalized()) }
+
+    /**
      * Slides my character. The result also comes to everyone as PLAYER_MOVED,
      * so the screen draws the move from the stream, not from this response.
      */
@@ -99,6 +106,7 @@ class RoomRepository(
         "ROOM4097" -> "You already moved this round."
         "ROOM4098" -> "You have no block moves left."
         "ROOM4099" -> "Can't move that way. Something is right in front."
+        "ROOM40910" -> "The game is still in progress."
         "ROOM4041" -> "That block doesn't exist."
         "ROOM400" -> "Max players can't be lower than the players in the room."
         "MAP400" -> "That map doesn't exist."

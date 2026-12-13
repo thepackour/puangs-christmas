@@ -71,7 +71,8 @@ class RoomEventControllerTest {
         sseHub.sendToRoom(GameEvent.of(GameEventType.PLAYER_MOVED, room.getCode(), 1,
                 new PlayerMovedPayload(OTHER_MEMBER_ID, new Position(15, 0), new Position(15, 9))));
 
-        String content = awaitContent(response, c -> c.contains("event:PLAYER_MOVED"));
+        // The "event:" line can be written before its "data:" line, so wait for the data itself.
+        String content = awaitContent(response, c -> c.contains("\"to\":{\"x\":15,\"y\":9}"));
         assertThat(content.indexOf("event:SNAPSHOT")).isLessThan(content.indexOf("event:PLAYER_MOVED"));
         assertThat(content).contains("\"to\":{\"x\":15,\"y\":9}");
     }
