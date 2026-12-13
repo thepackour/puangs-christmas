@@ -13,16 +13,19 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
@@ -33,26 +36,30 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.puang.app.R
 import com.puang.app.data.Direction
 import com.puang.app.data.realtime.Position
+import com.puang.app.ui.theme.ButtonFont
 import com.puang.app.ui.theme.Navy
 import com.puang.app.ui.theme.PuangSheet
 import com.puang.app.ui.theme.characterSheet
 import com.puang.app.ui.theme.drawPuang
 import com.puang.app.ui.theme.playerColor
-import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -60,9 +67,11 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 // Tiles, blocks and Puang use the designer's asset files in res/drawable-nodpi (2026-12-13).
 // The goal tile and the move arrows have no asset yet and are drawn in code (drawGoal(), MoveArrow).
+// Each player slot has its own Puang sheet (characterSheet), and the ice shows 3 damage stages.
 private val GoalColor = Color(0xFFFFC94D)
 private val OtherColor = Color(0xFF9E9E9E)
 private val PreviewColor = Color(0xFF6B62C9)
@@ -93,7 +102,10 @@ private class MapSprites(
     val bigTree: ImageBitmap,
     val smallBush: ImageBitmap,
     val bigBush: ImageBitmap,
-    val ice: ImageBitmap,
+    /** Breakable ice: whole, cracked, about to break. */
+    val iceWhole: ImageBitmap,
+    val iceCracked: ImageBitmap,
+    val iceBreaking: ImageBitmap,
 )
 
 /**
@@ -109,7 +121,7 @@ private object Anchor {
     const val BIG_TREE_Y = 227f
     const val SMALL_BUSH = 92f // bush_1.png, 184 wide
     const val BIG_BUSH = 180f // bush_2.png, 360 wide: goes on the line between its two cells
-    const val ICE = 78f // ice_1.png, 160 wide
+    const val ICE = 78f // ice_0..2.png, 160 wide
     const val BOX = 84f // box_red.png, 168 wide
 }
 
@@ -266,7 +278,9 @@ fun GameBoard(
                 bigTree = ImageBitmap.imageResource(R.drawable.tree_1),
                 smallBush = ImageBitmap.imageResource(R.drawable.bush_1),
                 bigBush = ImageBitmap.imageResource(R.drawable.bush_2),
-                ice = ImageBitmap.imageResource(R.drawable.ice_1),
+                iceWhole = ImageBitmap.imageResource(R.drawable.ice_0),
+                iceCracked = ImageBitmap.imageResource(R.drawable.ice_1),
+                iceBreaking = ImageBitmap.imageResource(R.drawable.ice_2),
             )
             val map = state.room.map
             // Draw order: snow floor, then each row's objects and the players/blocks standing in
@@ -311,6 +325,9 @@ fun GameBoard(
                 AnimatedCell(id = "block-$id", pos = pos, origin = origin, cell = cell) { offset ->
                     BlockToken(
                         dragging = (preview?.target as? MoveTarget.Block)?.id == id,
+                        // Like "move(1/2)" over the block in the mockup: my block moves left.
+                        label = if (state.iFinished || state.isGameOver) null
+                        else "move(${state.myBlockMovesLeft}/${GameUiState.BLOCK_MOVES_PER_GAME})",
                         modifier = Modifier
                             .offset { offset() }
                             .size(cellDp)
@@ -502,10 +519,42 @@ private fun PlayerToken(
     }
 }
 
-/** A movable block: the red gift box. */
+/** Navy of the "move(1/2)" text over the gift box in the in-game mockup. */
+private val LabelNavy = Color(0xFF242546)
+
+/** A movable block: the red gift box, with [label] (my block moves left) over it. */
 @Composable
-private fun BlockToken(dragging: Boolean, modifier: Modifier = Modifier) {
+private fun BlockToken(dragging: Boolean, label: String?, modifier: Modifier = Modifier) {
     val box = ImageBitmap.imageResource(R.drawable.box_red)
+    Box(modifier = modifier) {
+        BlockSprite(box, dragging, Modifier.fillMaxSize())
+        if (label != null) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val cellDp = maxWidth
+                // Readable even zoomed out, where a cell is only about 30 dp.
+                val fontSize = with(LocalDensity.current) { (cellDp * 0.24f).coerceAtLeast(9.dp).toSp() }
+                Text(
+                    text = label,
+                    softWrap = false,
+                    style = TextStyle(
+                        fontFamily = ButtonFont,
+                        fontWeight = FontWeight.Normal,
+                        fontSize = fontSize,
+                        color = LabelNavy,
+                        shadow = Shadow(color = Color.White, offset = Offset(1.5f, 1.5f)),
+                    ),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .wrapContentWidth(unbounded = true)
+                        .offset(y = -cellDp * 0.3f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BlockSprite(box: ImageBitmap, dragging: Boolean, modifier: Modifier) {
     Canvas(modifier = modifier) {
         val cell = size.width
         drawAnchored(box, Anchor.BOX, Offset(cell / 2f, cell), cell)
@@ -554,11 +603,18 @@ private fun DrawScope.drawMapObject(value: Int, topLeft: Offset, cell: Float, sp
             4 -> Unit
             else -> drawAnchored(sprites.smallBush, Anchor.SMALL_BUSH, ground, cell)
         }
-        // Cracked ice; fainter when it is about to break (low bits = durability).
-        2 -> drawAnchored(sprites.ice, Anchor.ICE, ground, cell, alpha = if (low <= 1) 0.7f else 1f)
+        // Breakable ice; low bits = hits left. More cracks as it wears down.
+        2 -> drawAnchored(iceSprite(low, sprites), Anchor.ICE, ground, cell)
         4 -> drawGoal(topLeft, cell)
         else -> drawRect(OtherColor, topLeft + Offset(cell * 0.1f, cell * 0.1f), Size(cell * 0.8f, cell * 0.8f))
     }
+}
+
+/** 1 hit left: about to break. 2: cracked. 3 or more: whole. */
+private fun iceSprite(hitsLeft: Int, sprites: MapSprites): ImageBitmap = when {
+    hitsLeft <= 1 -> sprites.iceBreaking
+    hitsLeft == 2 -> sprites.iceCracked
+    else -> sprites.iceWhole
 }
 
 /**

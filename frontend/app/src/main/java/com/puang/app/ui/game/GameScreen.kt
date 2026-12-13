@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,9 +39,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -54,6 +56,7 @@ import com.puang.app.data.realtime.RoomPhase
 import com.puang.app.data.realtime.RoomState
 import com.puang.app.ui.room.ConnectionStatus
 import com.puang.app.ui.theme.AppTheme
+import com.puang.app.ui.theme.ButtonFont
 import com.puang.app.ui.theme.ButtonLavenderText
 import com.puang.app.ui.theme.ButtonYellowBottom
 import com.puang.app.ui.theme.LANDSCAPE_PREVIEW
@@ -70,8 +73,8 @@ import kotlinx.coroutines.delay
 /**
  * Stateless in-game UI (landscape). The map fills the screen behind everything.
  *
- * - Top, text only with a shadow: round at 1/4 of the width, THINK/MOVE and time left in the middle,
- *   my block moves left at 3/4.
+ * - Top middle, like the in-game mockup: round, seconds left and a hint. My block moves left
+ *   are shown over each gift box on the map.
  * - Bottom left: players (others' block moves as "1/2") and the room code.
  * - Bottom right: round "my position" button, like a map app, that brings the camera back to me.
  * - The night gradient stays at the left and right edges behind the text.
@@ -136,7 +139,7 @@ fun GameScreen(
                 "Reconnecting…",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 56.dp),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 80.dp),
             )
         }
 
@@ -146,7 +149,7 @@ fun GameScreen(
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 56.dp),
+                    .padding(top = 80.dp),
             ) {
                 Text(
                     message,
@@ -212,7 +215,15 @@ private fun ShadowText(
     )
 }
 
-/** Round at 1/4 of the width, phase and time in the middle, my block moves at 3/4. */
+/** Navy and blue of the "Round 0" / "10s" text in the in-game mockup (test_com.png). */
+private val HudNavy = Color(0xFF242546)
+private val HudBlue = Color(0xFF4347C1)
+
+/**
+ * Top middle, like the in-game mockup: "Round 3", then the seconds left ("10s", number in blue),
+ * then a small hint that says what to do now (plan during THINK, move during MOVE).
+ * My block moves left are shown over the gift boxes instead ("move(2/2)").
+ */
 @Composable
 private fun TopHud(state: GameUiState, serverNow: Long) {
     val room = state.room
@@ -227,30 +238,36 @@ private fun TopHud(state: GameUiState, serverNow: Long) {
     val hint = when {
         phase == RoomPhase.GameOver -> ""
         state.iFinished -> "You finished ${ordinal(room.rankOf(state.myUserId!!) ?: 0)}! Waiting for others"
-        phase == RoomPhase.Thinking -> "Plan your move"
+        phase == RoomPhase.Thinking -> "Think! Plan your move"
         phase == RoomPhase.Moving && state.iActed -> "Waiting for others"
         phase == RoomPhase.Moving && state.sending -> "Sending…"
         phase == RoomPhase.Moving -> "Your move!"
         else -> ""
     }
+    val style = TextStyle(
+        fontFamily = ButtonFont,
+        fontWeight = FontWeight.Normal,
+        color = HudNavy,
+        shadow = Shadow(color = Color.White, offset = Offset(2f, 2f)),
+    )
 
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        val w = maxWidth
-        ShadowText(
-            "ROUND ${room.round.coerceAtLeast(1)}",
-            modifier = Modifier.align(Alignment.TopCenter).offset(x = w * -0.25f),
-        )
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.align(Alignment.TopCenter),
-        ) {
-            ShadowText(if (seconds != null) "$title ${seconds}s" else title)
-            if (hint.isNotEmpty()) ShadowText(hint, fontSize = 10.sp, fontWeight = FontWeight.Normal)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+    ) {
+        Text("Round ${room.round.coerceAtLeast(1)}", style = style.copy(fontSize = 26.sp))
+        if (seconds != null) {
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(color = HudBlue)) { append("$seconds") }
+                    append("s")
+                },
+                style = style.copy(fontSize = 20.sp),
+            )
+        } else {
+            Text(title, style = style.copy(fontSize = 18.sp))
         }
-        ShadowText(
-            "BLOCKS ${state.myBlockMovesLeft}/${GameUiState.BLOCK_MOVES_PER_GAME}",
-            modifier = Modifier.align(Alignment.TopCenter).offset(x = w * 0.25f),
-        )
+        if (hint.isNotEmpty()) Text(hint, style = style.copy(fontSize = 11.sp))
     }
 }
 
