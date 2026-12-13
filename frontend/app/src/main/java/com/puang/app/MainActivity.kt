@@ -6,8 +6,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -17,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -73,13 +70,9 @@ class MainActivity : ComponentActivity() {
                 }
 
                 // Night sky behind every menu screen; the game screen covers it with the map.
+                // Every screen draws edge to edge: the menu screens fit the 16:9 mockup inside,
+                // and the game map fills the screen.
                 NightBackground {
-                Scaffold(
-                    modifier = Modifier.fillMaxSize(),
-                    containerColor = Color.Transparent,
-                    contentColor = Color.White,
-                ) { innerPadding ->
-                    val contentModifier = Modifier.padding(innerPadding)
                     when (screen) {
                         Screen.Title -> TitleScreen(
                             onStartClick = {
@@ -138,7 +131,7 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onGameStarted = { screen = Screen.Game },
                                     onLoggedOut = logOut,
-                                    modifier = contentModifier,
+                                    modifier = Modifier.fillMaxSize(),
                                 )
                             }
                         }
@@ -170,7 +163,6 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                }
                 }
             }
         }
@@ -325,9 +317,7 @@ private fun WaitingRoomRoute(
         onReadyClick = vm::toggleReady,
         onStartClick = vm::startGame,
         onLeaveClick = vm::leaveRoom,
-        onEditSettingsClick = vm::openSettings,
-        onSaveSettings = vm::saveSettings,
-        onDismissSettings = vm::closeSettings,
+        onChangeSettings = vm::saveSettings,
         modifier = modifier,
     )
 }

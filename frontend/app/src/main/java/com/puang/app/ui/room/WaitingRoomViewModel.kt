@@ -99,17 +99,12 @@ class WaitingRoomViewModel(
         }
     }
 
-    fun openSettings() = _uiState.update { if (it.isHost) it.copy(showSettingsDialog = true) else it }
-
-    fun closeSettings() = _uiState.update { it.copy(showSettingsDialog = false) }
-
     fun saveSettings(maxPlayers: Int, roundTimeSeconds: Int, mapId: String?) {
         val request = RoomSettingsRequest(maxPlayers, roundTimeSeconds, mapId)
         run(RoomAction.Settings, { repository.updateSettings(_uiState.value.roomCode, request) }) { state ->
             // Same values ROOM_SETTINGS_CHANGED will bring, applied now in case the stream is reconnecting.
             val map = state.maps.firstOrNull { it.id == mapId }
             state.copy(
-                showSettingsDialog = false,
                 settings = state.settings.copy(
                     maxPlayers = maxPlayers,
                     roundTimeSeconds = roundTimeSeconds,
