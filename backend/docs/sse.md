@@ -124,8 +124,8 @@ Payload classes are in `domain/room/dto/event`.
    Everyone acted or `moveDeadline` passed → `ROUND_ENDED` → next `ROUND_STARTED`. If someone leaves mid-game, it is checked again for those left.
 6. 골 칸(상위 4비트 `0100`)에서 멈추면 `PLAYER_FINISHED`. 골인한 플레이어는 더 행동하지 않고(`ROOM40911`) 다른 플레이어를 막지 않음. 라운드는 아직 골인 안 한 사람 기준으로 진행.  
    Stopping on a goal tile (upper 4 bits `0100`) sends `PLAYER_FINISHED`. A finished player no longer acts (`ROOM40911`) and no longer blocks others. Rounds only wait for players still racing.
-7. 마지막 플레이어까지 골인하면(또는 남은 사람이 나가면) `GAME_ENDED`에 전체 순위.  
-   When the last player finishes (or the last ones racing leave), `GAME_ENDED` carries the full ranking.
+7. 2명 이상으로 시작한 게임에서 골인 안 한 사람이 1명만 남으면, 그 사람은 혼자 계속하지 않고 바로 꼴찌로 `PLAYER_FINISHED` → `GAME_ENDED`에 전체 순위. 혼자 시작한 게임은 골인할 때까지 계속함.  
+   In a game that started with 2 or more players, once only one player is still racing, they take the last place right away (`PLAYER_FINISHED`), then `GAME_ENDED` carries the full ranking. A solo game goes on until the player reaches the goal.
 
 이동 코드에서 쓰는 법 / How the move code uses it:
 
