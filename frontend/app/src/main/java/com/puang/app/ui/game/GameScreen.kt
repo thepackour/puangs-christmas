@@ -227,6 +227,8 @@ private fun TopHud(state: GameUiState, serverNow: Long) {
         RoomPhase.Waiting -> "GET READY" to null
     }
     val hint = when {
+        phase == RoomPhase.GameOver -> ""
+        state.iFinished -> "You finished ${ordinal(room.rankOf(state.myUserId!!) ?: 0)}! Waiting for others"
         phase == RoomPhase.Thinking -> "Plan your move"
         phase == RoomPhase.Moving && state.iActed -> "Waiting for others"
         phase == RoomPhase.Moving && state.sending -> "Sending…"
@@ -258,6 +260,7 @@ private fun secondsLeft(until: Long, now: Long): Int = ceil((until - now).coerce
 
 /**
  * One player: color dot, name, moved or not this round, and block moves left as "1/2" for others.
+ * A player who reached the goal shows their place ("1st") instead.
  * A player whose app is disconnected is shown in gray with "Offline".
  */
 @Composable
@@ -278,21 +281,23 @@ private fun PlayerStatusRow(state: GameUiState, userId: Long) {
             modifier = Modifier.widthIn(max = 110.dp),
         )
         val acted = userId in state.room.actedUserIds
+        val rank = state.room.rankOf(userId)
         ShadowText(
             when {
+                rank != null -> ordinal(rank)
                 acted -> "Moved"
                 !online -> "Offline"
                 else -> "…"
             },
             fontSize = 11.sp,
             color = when {
-                acted -> ButtonYellowBottom
+                rank != null || acted -> ButtonYellowBottom
                 !online -> OfflineGray
                 else -> Color.White.copy(alpha = 0.8f)
             },
             fontWeight = FontWeight.Normal,
         )
-        if (!isMe) {
+        if (!isMe && rank == null) {
             val left = state.room.remainingBlockMoves[userId] ?: GameUiState.BLOCK_MOVES_PER_GAME
             ShadowText("$left/${GameUiState.BLOCK_MOVES_PER_GAME}", fontSize = 11.sp, fontWeight = FontWeight.Normal)
         }
@@ -330,8 +335,8 @@ private fun MyPositionButton(active: Boolean, onClick: () -> Unit, modifier: Mod
 
 @Composable
 private fun ResultOverlay(state: GameUiState, onReplayClick: () -> Unit) {
-    val winners = state.room.winnerIds
-    val iWon = state.myUserId != null && state.myUserId in winners
+    val ranking = state.room.ranking
+    val myRank = state.myUserId?.let { state.room.rankOf(it) }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -345,18 +350,43 @@ private fun ResultOverlay(state: GameUiState, onReplayClick: () -> Unit) {
             ) {
                 Text(
                     when {
-                        iWon -> "You win!"
-                        winners.isEmpty() -> "Game over"
-                        else -> "${winners.joinToString { state.nameOf(it) }} wins!"
+                        myRank == 1 -> "You win!"
+                        myRank != null -> "You finished ${ordinal(myRank)}"
+                        ranking.isEmpty() -> "Game over"
+                        else -> "${state.nameOf(ranking.first())} wins!"
                     },
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                 )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    if (iWon) "You reached the goal first." else "Better luck next time.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                Spacer(Modifier.height(12.dp))
+                // Ranking in the order players reached the goal.
+                ranking.forEachIndexed { i, userId ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(vertical = 2.dp),
+                    ) {
+                        Text(
+                            ordinal(i + 1),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.width(40.dp),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .background(playerColor(state.colorOf(userId)), CircleShape),
+                        )
+                        Text(
+                            state.nameOf(userId),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = if (userId == state.myUserId) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 160.dp),
+                        )
+                    }
+                }
                 Spacer(Modifier.height(16.dp))
                 // Replay goes back to the waiting room. Leaving is the system back button.
                 PixelButton(

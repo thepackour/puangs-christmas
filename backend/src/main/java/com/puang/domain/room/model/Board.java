@@ -25,6 +25,11 @@ public class Board {
     /** userId -> position. */
     private final Map<Long, RoomPlayer> players = new ConcurrentHashMap<>();
     private final List<MovableBlock> movableBlocks = new CopyOnWriteArrayList<>();
+    /**
+     * Players who reached the goal, in arrival order (index 0 is 1st place).
+     * They stay on their goal cell but no longer block anyone and are not drawn on the map.
+     */
+    private final List<Long> finishOrder = new CopyOnWriteArrayList<>();
 
     public Board(byte[][] map) {
         this.map = (map != null) ? map : new byte[SIZE][SIZE];
@@ -52,6 +57,24 @@ public class Board {
 
     public void removePlayer(Long userId) {
         players.remove(userId);
+        finishOrder.remove(userId);
+    }
+
+    /** Records that a player reached the goal. Returns their rank, 1 for the first. */
+    public int markFinished(Long userId) {
+        if (!finishOrder.contains(userId)) {
+            finishOrder.add(userId);
+        }
+        return finishOrder.indexOf(userId) + 1;
+    }
+
+    public boolean isFinished(Long userId) {
+        return finishOrder.contains(userId);
+    }
+
+    /** Forgets every arrival, for a new game. */
+    public void clearFinished() {
+        finishOrder.clear();
     }
 
     /** Puts a player on the spawn corner of their slot. */
@@ -102,10 +125,10 @@ public class Board {
         movableBlocks.set(blockId, new MovableBlock(x, y, b.colorId()));
     }
 
-    /** True if a player or a movable block stands on (x, y). */
+    /** True if a player still in the race or a movable block stands on (x, y). */
     public boolean isOccupied(int x, int y) {
         for (RoomPlayer p : players.values()) {
-            if (p.x() == x && p.y() == y) {
+            if (p.x() == x && p.y() == y && !finishOrder.contains(p.userId())) {
                 return true;
             }
         }
@@ -123,7 +146,7 @@ public class Board {
      * <ul>
      *   <li>Empty and goal tiles are passed through. A goal only counts if the slide stops on it.</li>
      *   <li>Walls (0001), movable-block tiles (0011), the map edge, players and movable blocks stop it
-     *       on the cell before.</li>
+     *       on the cell before. Players who already finished do not.</li>
      *   <li>A breakable wall (0010) also stops it on the cell before and loses 1 durability;
      *       at 0 it becomes empty. This changes the map.</li>
      * </ul>

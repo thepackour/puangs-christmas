@@ -72,6 +72,26 @@ class GameEventsTest {
     }
 
     @Test
+    fun players_are_ranked_in_goal_order() {
+        var state = RoomState().reduce(
+            event("SNAPSHOT", """{"map":[[0]],"players":[{"userId":1,"x":0,"y":0},{"userId":2,"x":0,"y":0}],"movableBlocks":[],"status":"PLAYING","ranking":[2]}""")
+        )
+        assertTrue(state.isFinished(2))
+        assertEquals(1, state.rankOf(2))
+        assertNull(state.rankOf(1))
+        assertTrue(state.winnerIds.isEmpty())
+
+        state = state.reduce(event("PLAYER_FINISHED", """{"userId":1,"rank":2}"""))
+        assertEquals(listOf(2L, 1L), state.ranking)
+        assertEquals(RoomPhase.Thinking, state.phase)
+
+        state = state.reduce(event("GAME_ENDED", """{"winnerIds":[2],"ranking":[2,1]}"""))
+        assertEquals(RoomPhase.GameOver, state.phase)
+        assertEquals(listOf(2L, 1L), state.ranking)
+        assertEquals(listOf(2L), state.winnerIds)
+    }
+
+    @Test
     fun snapshot_mid_game_restores_round_state() {
         val e = event(
             "SNAPSHOT",

@@ -43,6 +43,7 @@ data class GameUiState(
     val myPosition: Position? get() = myUserId?.let { room.players[it] }
     val myBlockMovesLeft: Int get() = myUserId?.let { room.remainingBlockMoves[it] } ?: BLOCK_MOVES_PER_GAME
     val iActed: Boolean get() = myUserId != null && myUserId in room.actedUserIds
+    val iFinished: Boolean get() = myUserId != null && room.isFinished(myUserId)
     val isGameOver: Boolean get() = room.phase == RoomPhase.GameOver
 
     /** Players in join order, for the side panel. */
@@ -56,9 +57,9 @@ data class GameUiState(
     /** False while the player's app is disconnected. */
     fun isConnected(userId: Long): Boolean = room.playerInfo[userId]?.connected ?: true
 
-    /** True if a swipe may be sent at [serverNow]: moving phase, not acted yet, nothing in flight. */
+    /** True if a swipe may be sent at [serverNow]: moving phase, not acted or finished yet, nothing in flight. */
     fun canAct(serverNow: Long): Boolean =
-        !sending && !iActed && room.phaseAt(serverNow) == RoomPhase.Moving
+        !sending && !iActed && !iFinished && room.phaseAt(serverNow) == RoomPhase.Moving
 
     /** Applies one stream event to the room and adds a log line for it. */
     fun reduce(event: GameEvent): GameUiState {
@@ -72,6 +73,9 @@ data class GameUiState(
 
     private fun logFor(event: GameEvent): List<LogEntry> = when (val p = event.payload) {
         is GameEvent.Payload.Started -> listOf(LogEntry.Message("Game started. Reach the goal first!"))
+        is GameEvent.Payload.Finished -> listOf(
+            LogEntry.Message("${nameOf(p.data.userId)} reached the goal! (${ordinal(p.data.rank)})", colorOf(p.data.userId))
+        )
         is GameEvent.Payload.RoundStart -> listOf(LogEntry.Divider(event.round))
         is GameEvent.Payload.Moved -> {
             val d = p.data
@@ -99,14 +103,7 @@ data class GameUiState(
             LogEntry.Message("${nameOf(it)} didn't move in time", colorOf(it))
         }
         is GameEvent.Payload.Left -> listOf(LogEntry.Message("${nameOf(p.data.userId)} left the game"))
-        is GameEvent.Payload.Ended -> {
-            val winners = p.data.winnerIds
-            listOf(
-                LogEntry.Message(
-                    if (winners.isEmpty()) "Game over" else "${winners.joinToString { nameOf(it) }} reached the goal!"
-                )
-            )
-        }
+        is GameEvent.Payload.Ended -> listOf(LogEntry.Message("Everyone reached the goal. Game over!"))
         else -> emptyList()
     }
 
@@ -115,6 +112,17 @@ data class GameUiState(
         const val MAP_SIZE = 16
         private const val MAX_LOG = 100
     }
+}
+
+/** 1 -> "1st", 2 -> "2nd", 3 -> "3rd", 4 -> "4th". */
+fun ordinal(n: Int): String {
+    val suffix = if (n % 100 in 11..13) "th" else when (n % 10) {
+        1 -> "st"
+        2 -> "nd"
+        3 -> "rd"
+        else -> "th"
+    }
+    return "$n$suffix"
 }
 
 private fun directionOf(from: Position, to: Position): Direction? = when {

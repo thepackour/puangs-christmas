@@ -19,6 +19,8 @@ public enum GameEventType {
     ROUND_STARTED,
     PLAYER_MOVED,
     BLOCK_MOVED,
+    /** A player stopped on a goal tile and got their rank. The game goes on for the others. */
+    PLAYER_FINISHED,
     ROUND_ENDED,
     GAME_ENDED,
     /** A player pressed Replay after the game: the room is a waiting room again. */

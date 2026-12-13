@@ -129,21 +129,23 @@ class PlayerMoveServiceTest {
     }
 
     @Test
-    void stoppingOnGoalWinsAndEndsTheGame() {
+    void stoppingOnGoalFinishesAndTheLastPlayerIsPutLast() {
         board.setTile(0, 5, TileCodec.of(TileCodec.GOAL, 0));
         board.setTile(0, 6, TileCodec.of(TileCodec.WALL, 0));
 
         MoveResponse res = moveService.moveSelf(code, 1L, Direction.DOWN);
 
+        // Two players: once one finishes, the other does not play alone.
         assertThat(res.reachedGoal()).isTrue();
         assertThat(room.getStatus()).isEqualTo(GameRoom.RoomStatus.ENDED);
         GameEndedPayload ended = (GameEndedPayload) lastEvent(GameEventType.GAME_ENDED).payload();
+        assertThat(ended.ranking()).containsExactly(1L, 2L);
         assertThat(ended.winnerIds()).containsExactly(1L);
     }
 
     @Test
-    void firstPlayerToReachGoalWinsInTheSameRound() {
-        // Both players can stop on a goal this round; whoever's request arrives first wins.
+    void firstRequestToReachGoalGetsFirstPlace() {
+        // Both players could stop on a goal this round; the request that arrives first gets 1st place.
         board.setTile(0, 5, TileCodec.of(TileCodec.GOAL, 0));
         board.setTile(0, 6, TileCodec.of(TileCodec.WALL, 0));
         board.setTile(15, 5, TileCodec.of(TileCodec.GOAL, 0));
@@ -153,7 +155,19 @@ class PlayerMoveServiceTest {
 
         assertError(() -> moveService.moveSelf(code, 1L, Direction.DOWN), RoomErrorCode.GAME_NOT_PLAYING);
         GameEndedPayload ended = (GameEndedPayload) lastEvent(GameEventType.GAME_ENDED).payload();
-        assertThat(ended.winnerIds()).containsExactly(2L);
+        assertThat(ended.ranking()).containsExactly(2L, 1L);
+    }
+
+    @Test
+    void finishedPlayerDoesNotBlockOthers() {
+        // Player 2 finishes on (5,0); player 1 then slides right through that cell.
+        board.setTile(5, 0, TileCodec.of(TileCodec.GOAL, 0));
+        board.putPlayer(new RoomPlayer(2L, 5, 0));
+        board.markFinished(2L);
+
+        MoveResponse res = moveService.moveSelf(code, 1L, Direction.RIGHT);
+
+        assertThat(res.to()).isEqualTo(new Position(15, 0));
     }
 
     @Test
