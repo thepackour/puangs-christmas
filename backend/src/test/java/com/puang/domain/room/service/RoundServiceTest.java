@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.puang.domain.room.dto.RoomSettingsRequest;
 import com.puang.domain.room.dto.event.GameEndedPayload;
+import com.puang.domain.room.dto.event.PlayerFinishedPayload;
 import com.puang.domain.room.dto.event.RoomSnapshotPayload;
 import com.puang.domain.room.dto.event.RoundEndedPayload;
 import com.puang.domain.room.dto.event.RoundStartedPayload;
@@ -169,7 +170,7 @@ class RoundServiceTest {
     }
 
     @Test
-    void firstPlayerOnTheGoalWinsAndTheGameEnds() {
+    void firstPlayerOnTheGoalFinishesFirstAndTheGameGoesOn() {
         GameRoom room = room();
         room.getBoard().getMap()[5][5] = (byte) 0b0100_0000; // goal tile
         clock.set(START + 5_000);
@@ -177,11 +178,53 @@ class RoundServiceTest {
         roundService.act(code, 2L, ActionType.MOVE_SELF,
                 () -> { room.getBoard().putPlayer(new RoomPlayer(2L, 5, 5)); return null; });
 
+        PlayerFinishedPayload finished = (PlayerFinishedPayload) lastEvent(GameEventType.PLAYER_FINISHED).payload();
+        assertThat(finished.userId()).isEqualTo(2L);
+        assertThat(finished.rank()).isEqualTo(1);
+        assertThat(room.getStatus()).isEqualTo(GameRoom.RoomStatus.PLAYING);
+        assertThat(room.getRacingMemberIds()).containsExactly(1L);
+    }
+
+    @Test
+    void gameEndsWithTheRankingWhenEveryoneReachedTheGoal() {
+        GameRoom room = room();
+        room.getBoard().getMap()[5][5] = (byte) 0b0100_0000; // goal tile
+        clock.set(START + 5_000);
+        roundService.act(code, 2L, ActionType.MOVE_SELF,
+                () -> { room.getBoard().putPlayer(new RoomPlayer(2L, 5, 5)); return null; });
+        roundService.act(code, 1L, ActionType.MOVE_SELF, () -> null);
+        assertThat(round().getNumber()).isEqualTo(2);
+
+        // Round 2: only player 1 is still racing, so their move alone ends the round.
+        clock.set(round().getThinkingEndsAt());
+        assertError(() -> roundService.act(code, 2L, ActionType.MOVE_SELF, () -> null), RoomErrorCode.ALREADY_FINISHED);
+        roundService.act(code, 1L, ActionType.MOVE_SELF, () -> null);
+        assertThat(round().getNumber()).isEqualTo(3);
+
+        // Round 3: player 1 reaches the same goal; the finished player 2 does not block it.
+        clock.set(round().getThinkingEndsAt());
+        roundService.act(code, 1L, ActionType.MOVE_SELF,
+                () -> { room.getBoard().putPlayer(new RoomPlayer(1L, 5, 5)); return null; });
+
         GameEndedPayload ended = (GameEndedPayload) lastEvent(GameEventType.GAME_ENDED).payload();
+        assertThat(ended.ranking()).containsExactly(2L, 1L);
         assertThat(ended.winnerIds()).containsExactly(2L);
         assertThat(room.getStatus()).isEqualTo(GameRoom.RoomStatus.ENDED);
-        // Later requests of the same round are rejected.
         assertError(() -> roundService.act(code, 1L, ActionType.MOVE_SELF, () -> null), RoomErrorCode.GAME_NOT_PLAYING);
+    }
+
+    @Test
+    void gameEndsWhenTheLastPlayerStillRacingLeaves() {
+        GameRoom room = room();
+        room.getBoard().getMap()[5][5] = (byte) 0b0100_0000; // goal tile
+        clock.set(START + 5_000);
+        roundService.act(code, 2L, ActionType.MOVE_SELF,
+                () -> { room.getBoard().putPlayer(new RoomPlayer(2L, 5, 5)); return null; });
+
+        roomService.leaveRoom(code, 1L);
+
+        GameEndedPayload ended = (GameEndedPayload) lastEvent(GameEventType.GAME_ENDED).payload();
+        assertThat(ended.ranking()).containsExactly(2L);
     }
 
     @Test
@@ -203,6 +246,7 @@ class RoundServiceTest {
         assertThat(round.number()).isEqualTo(1);
         assertThat(round.actedUserIds()).containsExactly(1L);
         assertThat(round.blockMovesLeft()).containsEntry(1L, 1).containsEntry(2L, 2);
+        assertThat(RoomSnapshotPayload.from(room()).ranking()).isEmpty();
     }
 
     private GameRoom room() {

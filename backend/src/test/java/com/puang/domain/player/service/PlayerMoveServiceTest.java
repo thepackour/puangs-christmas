@@ -129,31 +129,44 @@ class PlayerMoveServiceTest {
     }
 
     @Test
-    void stoppingOnGoalWinsAndEndsTheGame() {
+    void stoppingOnGoalFinishesWithoutEndingTheGame() {
         board.setTile(0, 5, TileCodec.of(TileCodec.GOAL, 0));
         board.setTile(0, 6, TileCodec.of(TileCodec.WALL, 0));
 
         MoveResponse res = moveService.moveSelf(code, 1L, Direction.DOWN);
 
         assertThat(res.reachedGoal()).isTrue();
-        assertThat(room.getStatus()).isEqualTo(GameRoom.RoomStatus.ENDED);
-        GameEndedPayload ended = (GameEndedPayload) lastEvent(GameEventType.GAME_ENDED).payload();
-        assertThat(ended.winnerIds()).containsExactly(1L);
+        assertThat(room.getStatus()).isEqualTo(GameRoom.RoomStatus.PLAYING);
+        assertThat(board.isFinished(1L)).isTrue();
     }
 
     @Test
-    void firstPlayerToReachGoalWinsInTheSameRound() {
-        // Both players can stop on a goal this round; whoever's request arrives first wins.
+    void playersAreRankedInTheOrderTheirMovesArrive() {
+        // Both players stop on a goal this round; the request that arrives first gets 1st place.
         board.setTile(0, 5, TileCodec.of(TileCodec.GOAL, 0));
         board.setTile(0, 6, TileCodec.of(TileCodec.WALL, 0));
         board.setTile(15, 5, TileCodec.of(TileCodec.GOAL, 0));
         board.setTile(15, 6, TileCodec.of(TileCodec.WALL, 0));
 
         moveService.moveSelf(code, 2L, Direction.DOWN);
+        moveService.moveSelf(code, 1L, Direction.DOWN);
 
-        assertError(() -> moveService.moveSelf(code, 1L, Direction.DOWN), RoomErrorCode.GAME_NOT_PLAYING);
         GameEndedPayload ended = (GameEndedPayload) lastEvent(GameEventType.GAME_ENDED).payload();
+        assertThat(ended.ranking()).containsExactly(2L, 1L);
         assertThat(ended.winnerIds()).containsExactly(2L);
+        assertThat(room.getStatus()).isEqualTo(GameRoom.RoomStatus.ENDED);
+    }
+
+    @Test
+    void finishedPlayerDoesNotBlockOthers() {
+        // Player 2 finishes on (5,0); player 1 then slides right through that cell.
+        board.setTile(5, 0, TileCodec.of(TileCodec.GOAL, 0));
+        board.putPlayer(new RoomPlayer(2L, 5, 0));
+        board.markFinished(2L);
+
+        MoveResponse res = moveService.moveSelf(code, 1L, Direction.RIGHT);
+
+        assertThat(res.to()).isEqualTo(new Position(15, 0));
     }
 
     @Test
