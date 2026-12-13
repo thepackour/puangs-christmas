@@ -150,7 +150,9 @@ class MainActivity : ComponentActivity() {
                                         screen = Screen.Lobby
                                     },
                                     onLoggedOut = logOut,
-                                    modifier = contentModifier,
+                                    // No inset padding: a camera cutout on one side would push
+                                    // the whole game off center. The map fills the screen.
+                                    modifier = Modifier.fillMaxSize(),
                                 )
                             }
                         }
