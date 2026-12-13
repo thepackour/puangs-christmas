@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -63,7 +62,6 @@ import com.puang.app.ui.theme.NightBackground
 import com.puang.app.ui.theme.NightBottom
 import com.puang.app.ui.theme.OfflineGray
 import com.puang.app.ui.theme.PanelLight
-import com.puang.app.ui.theme.PixelButton
 import com.puang.app.ui.theme.PixelFont
 import com.puang.app.ui.theme.playerColor
 import kotlin.math.ceil
@@ -164,7 +162,7 @@ fun GameScreen(
         }
 
         if (state.isGameOver) {
-            ResultOverlay(state, onReplayClick = onReplayClick)
+            ResultScreen(state, onReplayClick = onReplayClick, onLeaveClick = onLeaveConfirm)
         }
     }
 
@@ -329,76 +327,6 @@ private fun MyPositionButton(active: Boolean, onClick: () -> Unit, modifier: Mod
             drawLine(color, Offset(c.x, size.height), Offset(c.x, size.height - r * 0.38f), strokeWidth = stroke)
             drawLine(color, Offset(0f, c.y), Offset(r * 0.38f, c.y), strokeWidth = stroke)
             drawLine(color, Offset(size.width, c.y), Offset(size.width - r * 0.38f, c.y), strokeWidth = stroke)
-        }
-    }
-}
-
-@Composable
-private fun ResultOverlay(state: GameUiState, onReplayClick: () -> Unit) {
-    val ranking = state.room.ranking
-    val myRank = state.myUserId?.let { state.room.rankOf(it) }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.45f)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Card {
-            Column(
-                modifier = Modifier.padding(horizontal = 32.dp, vertical = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    when {
-                        myRank == 1 -> "You win!"
-                        myRank != null -> "You finished ${ordinal(myRank)}"
-                        ranking.isEmpty() -> "Game over"
-                        else -> "${state.nameOf(ranking.first())} wins!"
-                    },
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(12.dp))
-                // Ranking in the order players reached the goal.
-                ranking.forEachIndexed { i, userId ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(vertical = 2.dp),
-                    ) {
-                        Text(
-                            ordinal(i + 1),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.width(40.dp),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .background(playerColor(state.colorOf(userId)), CircleShape),
-                        )
-                        Text(
-                            state.nameOf(userId),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = if (userId == state.myUserId) FontWeight.Bold else FontWeight.Normal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 160.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
-                // Replay goes back to the waiting room. Leaving is the system back button.
-                PixelButton(
-                    text = "Replay",
-                    onClick = onReplayClick,
-                    enabled = !state.replaying,
-                    loading = state.replaying,
-                    modifier = Modifier.width(180.dp),
-                    height = 44.dp,
-                    fontSizeSp = 20,
-                )
-            }
         }
     }
 }
