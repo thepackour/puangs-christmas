@@ -21,8 +21,7 @@ data class WaitingRoomUiState(
     val connection: ConnectionStatus = ConnectionStatus.Connecting,
     val loading: RoomAction? = null,
     val errorMessage: String? = null,
-    val showSettingsDialog: Boolean = false,
-    /** Premade maps for the picker and the preview; empty until loaded. */
+    /** Premade maps the host can switch between; empty until loaded. */
     val maps: List<MapInfo> = emptyList(),
     /** Navigation results: the screen leaves when one of these is set. */
     val leftRoom: Boolean = false,
@@ -37,6 +36,12 @@ data class WaitingRoomUiState(
     val canStart: Boolean get() = isHost && everyoneReady && loading == null
     val emptySlots: Int get() = (settings.maxPlayers - players.size).coerceAtLeast(0)
     val currentMap: MapInfo? get() = maps.firstOrNull { it.id == settings.mapId }
+
+    /** The host changes settings with the arrows, one request at a time. */
+    val canEditSettings: Boolean get() = isHost && loading == null
+
+    /** Max players can't go below the number of players already in the room. */
+    val lowestMaxPlayers: Int get() = maxOf(RoomSettings.MIN_PLAYERS, players.size)
 
     /** Applies one stream event. Events that only matter in game are ignored here. */
     fun reduce(event: GameEvent): WaitingRoomUiState = when (val p = event.payload) {

@@ -15,7 +15,9 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * The designer's Puang sprite sheet (res/drawable-nodpi/puang.png, 576×1536).
+ * The designer's Puang sprite sheets (res/drawable-nodpi/character_1..4.png, 576×1536 each:
+ * the 144×384 originals scaled ×4 so they share the map assets' scale). One sheet per player slot;
+ * they differ only in the bow's color. See [characterSheet].
  *
  * 3 columns × 4 rows of 192×384 frames. Rows: facing left, facing right, front (down), back (up).
  * Columns: step with one foot, standing, step with the other foot.
@@ -92,10 +94,21 @@ fun DrawScope.drawPuang(
     )
 }
 
-/** Puang standing and facing front, fitted inside its box (for avatars outside the game map). */
+/** Sheets by colorIndex (0-3): red, yellow, green and blue bow, matching [PlayerColors]. */
+private val CHARACTER_SHEETS = intArrayOf(
+    R.drawable.character_1,
+    R.drawable.character_2,
+    R.drawable.character_3,
+    R.drawable.character_4,
+)
+
+/** Drawable of the sprite sheet for the player in slot [colorIndex]. */
+fun characterSheet(colorIndex: Int): Int = CHARACTER_SHEETS[colorIndex.mod(CHARACTER_SHEETS.size)]
+
+/** The player's Puang standing and facing front, fitted inside its box (for avatars outside the game map). */
 @Composable
-fun PuangAvatar(modifier: Modifier = Modifier) {
-    val sheet = ImageBitmap.imageResource(R.drawable.puang)
+fun PuangAvatar(colorIndex: Int, modifier: Modifier = Modifier) {
+    val sheet = ImageBitmap.imageResource(characterSheet(colorIndex))
     Canvas(modifier = modifier) {
         val scale = min(size.width / PuangSheet.FRAME_WIDTH, size.height / PuangSheet.FRAME_HEIGHT)
         val feetY = size.height / 2f + PuangSheet.FRAME_HEIGHT * scale / 2f

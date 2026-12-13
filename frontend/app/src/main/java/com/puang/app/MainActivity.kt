@@ -6,8 +6,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -17,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -39,9 +36,10 @@ import com.puang.app.ui.signup.SignUpScreen
 import com.puang.app.ui.signup.SignUpViewModel
 import com.puang.app.ui.theme.AppTheme
 import com.puang.app.ui.theme.NightBackground
+import com.puang.app.ui.title.TitleScreen
 
 /** Screens the app can show. Replace with Navigation Compose once there are more screens. */
-private enum class Screen { Login, SignUp, Lobby, WaitingRoom, Game }
+private enum class Screen { Title, Login, SignUp, Lobby, WaitingRoom, Game }
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,10 +53,9 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             AppTheme {
-                // Skip login if a token is already saved. Expiry is handled once refresh is added.
-                var screen by rememberSaveable {
-                    mutableStateOf(if (tokenStore.accessToken != null) Screen.Lobby else Screen.Login)
-                }
+                // Always opens on the title screen; "start" skips login if a token is already saved.
+                // Expiry is handled once refresh is added.
+                var screen by rememberSaveable { mutableStateOf(Screen.Title) }
                 // Room the user is in, for the waiting room and game screens.
                 var roomCode by rememberSaveable { mutableStateOf<String?>(null) }
                 // Bumped on logout so login/sign-up/lobby get fresh ViewModels (old ones still say "logged in").
@@ -73,21 +70,25 @@ class MainActivity : ComponentActivity() {
                 }
 
                 // Night sky behind every menu screen; the game screen covers it with the map.
+                // Every screen draws edge to edge: the menu screens fit the 16:9 mockup inside,
+                // and the game map fills the screen.
                 NightBackground {
-                Scaffold(
-                    modifier = Modifier.fillMaxSize(),
-                    containerColor = Color.Transparent,
-                    contentColor = Color.White,
-                ) { innerPadding ->
-                    val contentModifier = Modifier.padding(innerPadding)
                     when (screen) {
+                        Screen.Title -> TitleScreen(
+                            onStartClick = {
+                                screen = if (tokenStore.accessToken != null) Screen.Lobby else Screen.Login
+                            },
+                            // Drawn edge to edge like the mockup; the stage keeps its own margins.
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
                         Screen.Login -> LoginRoute(
                             sessionKey = session,
                             repository = repository,
                             tokenStore = tokenStore,
                             onLoggedIn = { screen = Screen.Lobby },
                             onSignUpClick = { screen = Screen.SignUp },
-                            modifier = contentModifier,
+                            modifier = Modifier.fillMaxSize(),
                         )
 
                         Screen.SignUp -> {
@@ -98,7 +99,7 @@ class MainActivity : ComponentActivity() {
                                 tokenStore = tokenStore,
                                 onSignedUp = { screen = Screen.Lobby },
                                 onBackToLogin = { screen = Screen.Login },
-                                modifier = contentModifier,
+                                modifier = Modifier.fillMaxSize(),
                             )
                         }
 
@@ -111,7 +112,7 @@ class MainActivity : ComponentActivity() {
                                 screen = Screen.WaitingRoom
                             },
                             onLoggedOut = logOut,
-                            modifier = contentModifier,
+                            modifier = Modifier.fillMaxSize(),
                         )
 
                         Screen.WaitingRoom -> {
@@ -130,7 +131,7 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onGameStarted = { screen = Screen.Game },
                                     onLoggedOut = logOut,
-                                    modifier = contentModifier,
+                                    modifier = Modifier.fillMaxSize(),
                                 )
                             }
                         }
@@ -162,7 +163,6 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                }
                 }
             }
         }
@@ -317,9 +317,7 @@ private fun WaitingRoomRoute(
         onReadyClick = vm::toggleReady,
         onStartClick = vm::startGame,
         onLeaveClick = vm::leaveRoom,
-        onEditSettingsClick = vm::openSettings,
-        onSaveSettings = vm::saveSettings,
-        onDismissSettings = vm::closeSettings,
+        onChangeSettings = vm::saveSettings,
         modifier = modifier,
     )
 }
