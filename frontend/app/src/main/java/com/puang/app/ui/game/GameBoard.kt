@@ -55,22 +55,19 @@ import com.puang.app.R
 import com.puang.app.data.Direction
 import com.puang.app.data.realtime.Position
 import com.puang.app.ui.theme.ButtonFont
-import com.puang.app.ui.theme.Navy
 import com.puang.app.ui.theme.PuangSheet
 import com.puang.app.ui.theme.characterSheet
 import com.puang.app.ui.theme.drawPuang
 import com.puang.app.ui.theme.playerColor
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sin
 import kotlinx.coroutines.delay
 
 // Tiles, blocks and Puang use the designer's asset files in res/drawable-nodpi (2026-12-13).
-// The goal tile and the move arrows have no asset yet and are drawn in code (drawGoal(), MoveArrow).
+// The goal tile (a yellow-tinted floor) and the move arrows have no asset yet and are drawn in code (drawGoal(), MoveArrow).
 // Each player slot has its own Puang sheet (characterSheet), and the ice shows 3 damage stages.
 private val GoalColor = Color(0xFFFFC94D)
 private val OtherColor = Color(0xFF9E9E9E)
@@ -646,20 +643,9 @@ private fun DrawScope.drawAnchored(
     )
 }
 
-/** Goal tile: no design yet, so a golden star on a glowing cell. */
+/** Goal tile: no design yet, so the floor of the cell is tinted yellow. */
 private fun DrawScope.drawGoal(topLeft: Offset, cell: Float) {
-    val center = topLeft + Offset(cell / 2, cell / 2)
-    drawCircle(GoalColor.copy(alpha = 0.35f), radius = cell * 0.48f, center = center)
-    val star = Path()
-    for (i in 0 until 10) {
-        val r = if (i % 2 == 0) cell * 0.36f else cell * 0.15f
-        val angle = Math.toRadians(-90.0 + i * 36.0)
-        val p = center + Offset((r * cos(angle)).toFloat(), (r * sin(angle)).toFloat())
-        if (i == 0) star.moveTo(p.x, p.y) else star.lineTo(p.x, p.y)
-    }
-    star.close()
-    drawPath(star, GoalColor)
-    drawPath(star, Navy, style = Stroke(width = max(1.5f, cell * 0.04f)))
+    drawRect(GoalColor.copy(alpha = 0.6f), topLeft, Size(cell, cell))
 }
 
 /** My character if the touch is within about a cell of it, else the nearest block close enough. */
