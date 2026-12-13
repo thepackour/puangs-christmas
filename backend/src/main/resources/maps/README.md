@@ -1,7 +1,7 @@
 # 임시 맵 데이터 / Temporary map data
 
-게임 시작 시 서버가 불러오는 16×16 고정 맵. 랜덤 생성 없이 미리 만든 맵만 사용함.  
-Fixed 16×16 maps that the server loads when a game starts. Maps are pre-made, not randomly generated.
+게임 시작 시 서버가 불러오는 16×16 고정 맵. 방장이 "Random"을 고르면 게임 시작마다 서버가 새 맵을 만듦([랜덤 맵](#랜덤-맵--random-map) 참고).  
+Fixed 16×16 maps that the server loads when a game starts. If the host picks "Random", the server makes a new map at every game start (see [Random map](#랜덤-맵--random-map)).
 
 ## 파일 형식 / File format
 
@@ -110,4 +110,47 @@ b . . . . . . t . . . . . . # .
 . . t . . . . . . . . . . . . .
 . . . . . . . . T . . . . . . .
 3 . . . . . . . . . . . . . . 4
+```
+
+## 랜덤 맵 / Random map
+
+`MapGenerator`(`domain/map/service`)가 만듦. mapId는 `random`, 이름은 `Random`이고 `GET /api/maps` 목록 맨 끝에 있음. 대기실에선 빈 맵으로 보이고, 실제 맵은 게임 시작 때 만들어짐. 다시하기를 누르면 다시 빈 맵이 됨.  
+Made by `MapGenerator` (`domain/map/service`). The mapId is `random`, the name is `Random`, and it is last in `GET /api/maps`. The waiting room shows an empty map; the real one is made when the game starts. Replay shows the empty map again.
+
+만드는 순서 / How a map is made:
+
+1. 시작 위치는 네 모서리. / Spawns are the four corners.
+2. 장애물(나무·덤불·큰 덤불·얼음) 30~46칸을 맵 전체에 놓음. 절반쯤은 가운데(x, y 3~12)에 몰아서 골 근처에 멈출 칸을 늘림. 대칭 없음.  
+   30-46 obstacle cells (trees, bushes, big bushes, ice) go anywhere on the map. About half go around the center (x, y 3-12) so there are more cells to stop on near the goal. No symmetry.
+3. movable 블록 4개를 빈 칸에 놓음. / 4 movable blocks go on empty cells.
+4. 골은 마지막에 정함. 가운데(x, y 5~10) 빈 칸 중 네 명 모두 최소 이동 5~8번, 서로 차이 1 이하인 칸을 고름. 골 칸은 미끄러질 때 지나가는 칸이라 골을 놓아도 이동 수는 안 바뀜.  
+   The goal is picked last: an empty cell near the center (x, y 5-10) that every player reaches in 5-8 moves, at most 1 move apart. Slides pass over the goal tile, so placing it does not change the move counts.
+5. 맞는 칸이 없으면 처음부터 다시 만듦. 1000번 안에 못 만들면 map-01을 씀(설정은 Random 유지).  
+   If no cell fits, the map is made again. After 1000 failed tries map-01 is used (the setting stays Random).
+
+최소 이동은 위 맵 목록과 같은 방식으로 계산함(다른 플레이어와 블록은 안 움직이고, 얼음은 안 부서진다고 가정).  
+Minimum moves are computed the same way as for the maps above (other players and blocks do not move, ice does not break).
+
+성능 / Performance: 시도 한 번 약 0.03ms, 성공률 약 1.5%라 맵 하나에 평균 약 67번(약 2ms), 99%가 300번 안에 나옴(맵 500개 측정). 서버 로그에 seed·시도 횟수·걸린 시간이 남음.  
+About 0.03 ms per try and about 1.5% of tries fit, so a map takes about 67 tries (about 2 ms) on average and 99% need fewer than 300 (measured on 500 maps). The server log shows the seed, tries and time of each map.
+
+예시 / Example (seed 1, 최소 이동 / min moves: P1 5, P2 5, P3 6, P4 6):
+
+```
+1 . . . . . . . . . T . . . . 2
+. . . . . . . . . . . . . . . .
+. . . . . . . . . . . . . X . .
+. . . . M t b . . [ ] t . . . .
+. . . . t . M . X . . . . . . .
+. . . . . t . . . X . . . . . .
+. . . . . M . T G . . . . . . .
+. . . . . . . . t T X . t . . .
+. . . X . [ ] . . . . . . . . .
+. . . . . . . X . . . . [ ] . .
+. . . . . . . . . . . t [ ] . .
+. . . . . . . . . . . . t . . .
+. . . X . . . T t . . X . . . .
+. . . . . . . [ ] . . . . . . .
+. . T . . . . . . . . . . . M .
+3 . . . . X . . . . . . . . t 4
 ```

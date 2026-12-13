@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.puang.domain.map.repository.MapRepository;
+import com.puang.domain.map.service.MapGenerator;
 import com.puang.domain.player.dto.BlockMoveResponse;
 import com.puang.domain.player.dto.MoveResponse;
 import com.puang.domain.room.dto.RoomSettingsRequest;
@@ -72,7 +73,7 @@ class PlayerMoveServiceTest {
                 .thenAnswer(inv -> (ScheduledFuture) mock(ScheduledFuture.class));
 
         RoundService roundService = RoundServiceFactory.create(roomRepository, sseHub, clock, timer);
-        roomService = new RoomService(roomRepository, userRepository, sseHub, roundService, MapRepository.of());
+        roomService = new RoomService(roomRepository, userRepository, sseHub, roundService, MapRepository.of(), new MapGenerator());
         moveService = new PlayerMoveService(roomService, roundService, sseHub);
 
         // Blank map, player 1 at (0,0), player 2 at (15,0). Game started, thinking time over.
