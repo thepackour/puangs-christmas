@@ -12,6 +12,7 @@ import com.puang.domain.room.dto.event.PlayerJoinedPayload;
 import com.puang.domain.room.dto.event.PlayerLeftPayload;
 import com.puang.domain.room.dto.event.PlayerReadyPayload;
 import com.puang.domain.room.dto.event.Position;
+import com.puang.domain.room.dto.event.RoomResetPayload;
 import com.puang.domain.room.dto.event.RoomSettingsChangedPayload;
 import com.puang.domain.room.dto.event.RoomSnapshotPayload;
 import com.puang.domain.room.exception.RoomErrorCode;
@@ -213,6 +214,34 @@ public class RoomService {
             room.start();
             send(room, GameEventType.GAME_STARTED, new GameStartedPayload(RoomSnapshotPayload.from(room)));
             roundService.startFirstRound(room);
+        }
+    }
+
+    /**
+     * Replay: takes a finished room back to the waiting room. Any member can do it.
+     * The first call resets the room (map, positions, blocks, rounds, ready) and sends ROOM_RESET;
+     * later calls find the room already waiting and just return it.
+     * Players who have not pressed Replay yet stay on their result screen and are not ready,
+     * so the host can't start the next game without them (they can still leave).
+     */
+    public RoomResponse replay(String code, Long userId) {
+        GameRoom room = getRoom(code);
+        synchronized (room) {
+            if (!room.getLobby().isMember(userId)) {
+                throw new ProjectException(RoomErrorCode.NOT_ROOM_MEMBER);
+            }
+            switch (room.getStatus()) {
+                case PLAYING -> throw new ProjectException(RoomErrorCode.GAME_NOT_ENDED);
+                case ENDED -> {
+                    roundService.cancelTimer(room.getCode());
+                    room.backToWaiting();
+                    send(room, GameEventType.ROOM_RESET, new RoomResetPayload(RoomSnapshotPayload.from(room)));
+                }
+                case WAITING -> {
+                    // Someone else already pressed Replay.
+                }
+            }
+            return RoomResponse.from(room);
         }
     }
 

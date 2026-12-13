@@ -76,6 +76,21 @@ public class GameRoom {
         status = RoomStatus.ENDED;
     }
 
+    /**
+     * Turns a finished game back into a waiting room for a replay: reloads the map
+     * (broken walls and moved blocks come back), puts every member on their spawn,
+     * clears ready and the round state. Members, host, slots and settings stay.
+     */
+    public void backToWaiting() {
+        status = RoomStatus.WAITING;
+        if (gameMap != null) {
+            board.loadMap(gameMap);
+        }
+        lobby.getMembers().forEach(m -> board.placeAtSpawn(m.userId(), m.colorIndex()));
+        lobby.clearReady();
+        roundState.reset(lobby.getMemberIds());
+    }
+
     public enum RoomStatus {
         /** In the waiting room. Players can join, ready up and change settings. */
         WAITING,

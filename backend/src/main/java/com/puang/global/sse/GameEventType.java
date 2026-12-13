@@ -18,5 +18,7 @@ public enum GameEventType {
     PLAYER_MOVED,
     BLOCK_MOVED,
     ROUND_ENDED,
-    GAME_ENDED
+    GAME_ENDED,
+    /** A player pressed Replay after the game: the room is a waiting room again. */
+    ROOM_RESET
 }

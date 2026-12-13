@@ -101,6 +101,15 @@ public class RoomController {
     }
 
     /**
+     * Replay after a game: takes the room back to the waiting room.
+     * The first player to call it resets the room; calling it again returns the waiting room.
+     */
+    @PostMapping("/{code}/replay")
+    public ApiResponse<RoomResponse> replay(@PathVariable String code, @AuthenticationPrincipal Long userId) {
+        return ApiResponse.onSuccess(GeneralSuccessCode.OK, roomService.replay(code, userId));
+    }
+
+    /**
      * Deletes a room by its room code.
      * TODO: only allow the room owner once rooms have an owner.
      */

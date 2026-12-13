@@ -168,4 +168,48 @@ class RoomServiceTest {
         assertThatThrownBy(() -> roomService.updateSettings(code, 2L, new RoomSettingsRequest(null, null, "map-03")))
                 .isInstanceOf(ProjectException.class);
     }
+
+    @Test
+    void replayTakesFinishedRoomBackToWaiting() {
+        String code = roomService.createRoom(1L, null).code();
+        roomService.joinRoom(code, 2L);
+        roomService.setReady(code, 2L, true);
+        roomService.startGame(code, 1L);
+
+        // Can't replay while the game is running.
+        assertThatThrownBy(() -> roomService.replay(code, 2L))
+                .isInstanceOfSatisfying(ProjectException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(RoomErrorCode.GAME_NOT_ENDED));
+
+        // Play a bit: move player 2 off their spawn and break a tile, then end the game.
+        GameRoom live = roomService.getRoom(code);
+        live.getBoard().putPlayer(new com.puang.domain.room.model.RoomPlayer(2L, 7, 7));
+        int originalTile = live.getBoard().tileAt(3, 3);
+        live.getBoard().setTile(3, 3, (byte) 0x2F);
+        live.end();
+
+        RoomResponse room = roomService.replay(code, 2L);
+
+        assertThat(room.status()).isEqualTo(GameRoom.RoomStatus.WAITING);
+        assertThat(room.hostId()).isEqualTo(1L);
+        assertThat(room.players()).extracting(p -> p.x() + "," + p.y()).containsExactly("0,0", "15,0");
+        assertThat(room.players()).noneMatch(RoomResponse.PlayerResponse::ready);
+        assertThat(live.getBoard().tileAt(3, 3)).isEqualTo((byte) originalTile);
+        assertThat(live.getRoundState().getNumber()).isZero();
+
+        // The second player to press Replay just gets the waiting room.
+        assertThat(roomService.replay(code, 1L).status()).isEqualTo(GameRoom.RoomStatus.WAITING);
+        // And the next game can start again once everyone is ready.
+        roomService.setReady(code, 2L, true);
+        roomService.startGame(code, 1L);
+        assertThat(roomService.getRoomInfo(code).status()).isEqualTo(GameRoom.RoomStatus.PLAYING);
+    }
+
+    @Test
+    void onlyMembersCanReplay() {
+        String code = roomService.createRoom(1L, null).code();
+        assertThatThrownBy(() -> roomService.replay(code, 9L))
+                .isInstanceOfSatisfying(ProjectException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(RoomErrorCode.NOT_ROOM_MEMBER));
+    }
 }

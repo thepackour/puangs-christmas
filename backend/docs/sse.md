@@ -63,6 +63,7 @@ Positions are `{"x":..,"y":..}` with (0,0) at the top-left.
 | `BLOCK_MOVED` | `blockId`, `from`, `to`, `movedBy`, `remainingBlockMoves`, `hitWall{x,y,tile}` | movable 블록 이동 / A movable block moved |
 | `ROUND_ENDED` | `notMoved[userId]` | 라운드 끝 / Round ended |
 | `GAME_ENDED` | `winnerIds[userId]` (지금은 항상 1명 / always one for now) | 게임 끝. 결과 화면을 위해 연결은 유지, 나가기 시 정리 / Game over; the stream stays open for the result screen and is cleaned up on leave |
+| `ROOM_RESET` | `state` (SNAPSHOT payload와 같음 / same as SNAPSHOT payload) | 누가 결과창에서 Replay를 눌러 방이 대기실로 돌아감(`POST /api/rooms/{code}/replay`). 아직 안 누른 사람은 결과창에 남음 / Someone pressed Replay and the room is a waiting room again. Players who have not pressed it stay on the result screen |
 
 `map`의 칸 값은 `maps/README.md`의 칸 바이트 정의를 따름.  
 Tile values in `map` follow the byte definitions in `maps/README.md`.
@@ -133,6 +134,19 @@ MoveResponse res = roundService.act(roomCode, userId, ActionType.MOVE_SELF, () -
 
 `act`는 방 잠금 안에서 검사 → 이동 → 행동 처리 → 골인/라운드 종료 확인을 한 번에 함. 이동 중 예외가 나면 행동 기회는 그대로 남음.  
 `act` checks, runs the move, records the action, and checks goal/round end under the room lock. If the move throws, the player keeps their action.
+
+## 다시 하기 / Replay
+
+`POST /api/rooms/{code}/replay` (본문 없음 / no body) → 응답 `RoomResponse` (대기실 상태 / waiting room)
+
+- 게임이 끝난(`ENDED`) 방을 대기실(`WAITING`)로 되돌림. 방 멤버 누구나 호출 가능.  
+  Turns a finished (`ENDED`) room back into a waiting room (`WAITING`). Any member can call it.
+- 처음 누른 사람이 방을 초기화함: 맵 다시 로드(부서진 벽·movable 블록 원위치), 모두 스폰 위치로, 라운드 0, 블록 이동 2회 충전, 준비 해제. 멤버·방장·색·설정은 유지. 이때 `ROOM_RESET` 전송.  
+  The first caller resets the room: reloads the map (broken walls and movable blocks come back), puts everyone on their spawn, round 0, block moves refilled, ready cleared. Members, host, colors and settings stay. Sends `ROOM_RESET`.
+- 이후 누른 사람은 이미 대기실이므로 방만 돌려받음. 게임 중이면 `ROOM40910`.  
+  Later callers just get the waiting room. While playing it fails with `ROOM40910`.
+- 아직 결과창에 있는 사람은 준비가 풀려 있어서 방장이 그 사람 없이 시작할 수 없음(뒤로가기로 나갈 수는 있음).  
+  Players still on the result screen are not ready, so the host can't start without them (they can still leave with back).
 
 ## 이동 API / Move API
 
