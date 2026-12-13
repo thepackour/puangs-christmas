@@ -207,6 +207,31 @@ class RoomServiceTest {
     }
 
     @Test
+    void randomMapIsMadeAtStartAndHiddenAgainOnReplay() {
+        String code = roomService.createRoom(1L, new RoomSettingsRequest(null, null, MapGenerator.RANDOM_ID)).code();
+
+        RoomResponse waiting = roomService.getRoomInfo(code);
+        assertThat(waiting.settings().mapId()).isEqualTo(MapGenerator.RANDOM_ID);
+        assertThat(waiting.settings().mapName()).isEqualTo(MapGenerator.RANDOM_NAME);
+        assertThat(countGoalTiles(waiting.map())).as("no map yet in the waiting room").isZero();
+
+        roomService.startGame(code, 1L);
+        RoomResponse playing = roomService.getRoomInfo(code);
+        assertThat(playing.settings().mapId()).isEqualTo(MapGenerator.RANDOM_ID);
+        assertThat(countGoalTiles(playing.map())).isEqualTo(1);
+        assertThat(roomService.getRoom(code).getBoard().getMovableBlocks()).isNotEmpty();
+
+        roomService.getRoom(code).end();
+        RoomResponse replay = roomService.replay(code, 1L);
+        assertThat(replay.settings().mapId()).isEqualTo(MapGenerator.RANDOM_ID);
+        assertThat(countGoalTiles(replay.map())).isZero();
+    }
+
+    private static int countGoalTiles(int[][] map) {
+        return (int) java.util.Arrays.stream(map).flatMapToInt(java.util.Arrays::stream).filter(t -> t >> 4 == 4).count();
+    }
+
+    @Test
     void onlyMembersCanReplay() {
         String code = roomService.createRoom(1L, null).code();
         assertThatThrownBy(() -> roomService.replay(code, 9L))
