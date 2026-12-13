@@ -52,10 +52,11 @@ Positions are `{"x":..,"y":..}` with (0,0) at the top-left.
 
 | type | payload | 언제 / When |
 |---|---|---|
-| `SNAPSHOT` | `map[y][x]`(0~255), `players[{userId,x,y,nickname,colorIndex,ready}]`, `movableBlocks[{id,x,y}]`, `status`, `hostId`, `settings{maxPlayers,roundTimeSeconds,mapId,mapName}`, `round{number,thinkingEndsAt,moveDeadline,actedUserIds,blockMovesLeft}`(게임 중일 때만, 아니면 null / only while playing, else null) | 연결 직후 / Right after connecting |
+| `SNAPSHOT` | `map[y][x]`(0~255), `players[{userId,x,y,nickname,colorIndex,ready,connected}]`, `movableBlocks[{id,x,y}]`, `status`, `hostId`, `settings{maxPlayers,roundTimeSeconds,mapId,mapName}`, `round{number,thinkingEndsAt,moveDeadline,actedUserIds,blockMovesLeft}`(게임 중일 때만, 아니면 null / only while playing, else null) | 연결 직후 / Right after connecting |
 | `PLAYER_JOINED` | `userId`, `position`, `nickname`, `colorIndex`(0~3, 스폰 모서리와 같음 / same as spawn corner) | 누가 방에 들어옴 / Someone joined |
 | `PLAYER_LEFT` | `userId`, `hostId`(나간 뒤 방장 / host after the leave) | 누가 나감 / Someone left |
 | `PLAYER_READY` | `userId`, `ready` | 대기실에서 준비·취소 / Ready or cancel in the waiting room |
+| `PLAYER_CONNECTION` | `userId`, `connected` | 앱 연결이 끊김(false)·다시 연결됨(true). 끊겨도 방에서 나가지 않음 / A player's app lost (false) or got back (true) its connection. They stay in the room |
 | `ROOM_SETTINGS_CHANGED` | `maxPlayers`, `roundTimeSeconds`, `mapId`, `mapName` | 방장이 설정 변경. 맵이 바뀌면 타일·블록·시작 위치도 바뀌므로 게임 화면은 `GAME_STARTED`의 state를 씀 / The host changed settings. A new map also changes tiles, blocks and spawns; the game screen uses the state in `GAME_STARTED` |
 | `GAME_STARTED` | `state` (SNAPSHOT payload와 같음 / same as SNAPSHOT payload) | 게임 시작 / Game started |
 | `ROUND_STARTED` | `thinkingEndsAt`, `moveDeadline` (epoch ms) | 라운드 시작. 생각 시간 끝 이후 이동 가능 / Round start; moves allowed after thinking time |
