@@ -225,7 +225,7 @@ private fun PlayerRow(player: RoomPlayer, isMe: Boolean) {
                     .alpha(if (player.connected) 1f else 0.4f)
                     .background(color.copy(alpha = 0.8f), CircleShape),
             ) {
-                PuangAvatar(modifier = Modifier.size(26.dp))
+                PuangAvatar(colorIndex = player.colorIndex, modifier = Modifier.size(26.dp))
             }
             Spacer(Modifier.width(12.dp))
             Text(

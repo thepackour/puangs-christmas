@@ -49,6 +49,7 @@ import com.puang.app.data.Direction
 import com.puang.app.data.realtime.Position
 import com.puang.app.ui.theme.Navy
 import com.puang.app.ui.theme.PuangSheet
+import com.puang.app.ui.theme.characterSheet
 import com.puang.app.ui.theme.drawPuang
 import com.puang.app.ui.theme.playerColor
 import kotlinx.coroutines.delay
@@ -432,8 +433,8 @@ private fun MoveArrow(direction: Direction, selected: Boolean, enabled: Boolean,
 private const val WALK_FRAME_MILLIS = 70L
 
 /**
- * A player: Puang from the sprite sheet standing on a shadow in the player's color, so 4 players
- * tell apart. Puang faces the way it last moved (front at the start) and walks while it slides.
+ * A player: the player's Puang (bow in the player's color) standing on a shadow in the same color.
+ * Puang faces the way it last moved (front at the start) and walks while it slides.
  * The feet stand on [STAND_Y] of the cell and the body sticks out over the cell above. Drawn with [alpha] instead of an alpha
  * modifier, since a faded layer would cut off the part outside the cell.
  */
@@ -445,7 +446,7 @@ private fun PlayerToken(
     alpha: Float,
     modifier: Modifier = Modifier,
 ) {
-    val sheet = ImageBitmap.imageResource(R.drawable.puang)
+    val sheet = ImageBitmap.imageResource(characterSheet(colorIndex))
     var facing by remember { mutableStateOf(Direction.DOWN) }
     var column by remember { mutableIntStateOf(PuangSheet.STANDING) }
     var lastPos by remember { mutableStateOf(pos) }
