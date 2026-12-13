@@ -95,7 +95,7 @@ class MainActivity : ComponentActivity() {
                             tokenStore = tokenStore,
                             onLoggedIn = { screen = Screen.Lobby },
                             onSignUpClick = { screen = Screen.SignUp },
-                            modifier = contentModifier,
+                            modifier = Modifier.fillMaxSize(),
                         )
 
                         Screen.SignUp -> {
@@ -106,7 +106,7 @@ class MainActivity : ComponentActivity() {
                                 tokenStore = tokenStore,
                                 onSignedUp = { screen = Screen.Lobby },
                                 onBackToLogin = { screen = Screen.Login },
-                                modifier = contentModifier,
+                                modifier = Modifier.fillMaxSize(),
                             )
                         }
 

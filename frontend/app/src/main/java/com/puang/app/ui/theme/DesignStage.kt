@@ -8,6 +8,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -28,6 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -62,21 +65,30 @@ class DesignScope internal constructor(
  * content placed on it by mockup coordinates. A screen wider than 16:9 (most phones) gets the
  * background's left and right edge columns stretched to fill the sides, so there are no black bars.
  *
- * [shiftUp] moves the whole stage up, e.g. to keep a text field above the keyboard.
+ * While the keyboard is open, the whole stage moves up just enough to keep the mockup row
+ * [keepAboveKeyboard] (a y in mockup pixels, e.g. the bottom of the last text field) visible.
  */
 @Composable
 fun DesignScreen(
     background: Int,
     modifier: Modifier = Modifier,
-    shiftUp: Dp = 0.dp,
+    keepAboveKeyboard: Float? = null,
     content: @Composable DesignScope.() -> Unit,
 ) {
     val image = ImageBitmap.imageResource(background)
     val density = LocalDensity.current
+    val keyboard = with(density) { WindowInsets.ime.getBottom(this).toDp() }
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val scale = min(maxWidth.value / DESIGN_WIDTH, maxHeight.value / DESIGN_HEIGHT)
         val stageWidth = (DESIGN_WIDTH * scale).dp
         val stageHeight = (DESIGN_HEIGHT * scale).dp
+        val shiftUp = if (keepAboveKeyboard == null || keyboard <= 0.dp) {
+            0.dp
+        } else {
+            val stageTop = (maxHeight - stageHeight) / 2
+            val bottom = stageTop + (keepAboveKeyboard * scale).dp
+            (bottom - (maxHeight - keyboard - 8.dp)).coerceAtLeast(0.dp)
+        }
 
         Canvas(modifier = Modifier.fillMaxSize()) { drawStretchedEdges(image) }
         Box(
