@@ -119,12 +119,13 @@ fun WaitingRoomScreen(
                 onClick = onStartClick,
                 enabled = state.canStart,
             )
+            // Right of the snowflake drawn in the background (x 1305-1350) and left of the fence and lamp art.
             if (state.loading == RoomAction.Start) {
-                CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.place(1260f, 950f, 56f, 56f))
+                CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.place(1385f, 932f, 56f, 56f))
             } else if (!state.everyoneReady) {
                 DesignText(
-                    "Waiting for everyone to be ready",
-                    x = 1260f, y = 950f, w = 640f, h = 56f, size = 30f, align = TextAlign.Start,
+                    "Not everyone is ready",
+                    x = 1385f, y = 932f, w = 400f, h = 56f, size = 30f, align = TextAlign.Start,
                 )
             }
         } else {
