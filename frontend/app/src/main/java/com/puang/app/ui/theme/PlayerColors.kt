@@ -4,13 +4,13 @@ import androidx.compose.ui.graphics.Color
 
 /**
  * One color per player, picked by the server's colorIndex (0-3, max 4 players).
- * Placeholder values: replace with the designer's palette when the assets arrive.
+ * Bow colors of the designer's character_1..4 sprites, in the same order.
  */
 val PlayerColors = listOf(
-    Color(0xFFE53935), // red
-    Color(0xFF1E88E5), // blue
-    Color(0xFF43A047), // green
-    Color(0xFFFDD835), // yellow
+    Color(0xFFE94641), // red
+    Color(0xFFFFBB64), // yellow
+    Color(0xFF64CD65), // green
+    Color(0xFF58A2F4), // blue
 )
 
 fun playerColor(colorIndex: Int): Color = PlayerColors[colorIndex.mod(PlayerColors.size)]

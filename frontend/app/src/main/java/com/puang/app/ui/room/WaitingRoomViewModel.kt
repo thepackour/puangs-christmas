@@ -33,6 +33,14 @@ class WaitingRoomViewModel(
 
     init {
         connect()
+        loadMaps()
+    }
+
+    /** Maps change only with a server update, so loading them once per room is enough. */
+    private fun loadMaps() {
+        viewModelScope.launch {
+            repository.getMaps().onSuccess { maps -> _uiState.update { it.copy(maps = maps) } }
+        }
     }
 
     /** Listens to the room stream until the screen is closed. The client reconnects by itself. */
@@ -91,14 +99,19 @@ class WaitingRoomViewModel(
         }
     }
 
-    fun openSettings() = _uiState.update { if (it.isHost) it.copy(showSettingsDialog = true) else it }
-
-    fun closeSettings() = _uiState.update { it.copy(showSettingsDialog = false) }
-
-    fun saveSettings(maxPlayers: Int, roundTimeSeconds: Int) {
-        val request = RoomSettingsRequest(maxPlayers, roundTimeSeconds)
-        run(RoomAction.Settings, { repository.updateSettings(_uiState.value.roomCode, request) }) {
-            it.copy(showSettingsDialog = false, settings = it.settings.copy(maxPlayers, roundTimeSeconds))
+    fun saveSettings(maxPlayers: Int, roundTimeSeconds: Int, mapId: String?) {
+        val request = RoomSettingsRequest(maxPlayers, roundTimeSeconds, mapId)
+        run(RoomAction.Settings, { repository.updateSettings(_uiState.value.roomCode, request) }) { state ->
+            // Same values ROOM_SETTINGS_CHANGED will bring, applied now in case the stream is reconnecting.
+            val map = state.maps.firstOrNull { it.id == mapId }
+            state.copy(
+                settings = state.settings.copy(
+                    maxPlayers = maxPlayers,
+                    roundTimeSeconds = roundTimeSeconds,
+                    mapId = mapId ?: state.settings.mapId,
+                    mapName = map?.name ?: state.settings.mapName,
+                ),
+            )
         }
     }
 

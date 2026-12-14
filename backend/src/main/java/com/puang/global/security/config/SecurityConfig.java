@@ -33,9 +33,14 @@ public class SecurityConfig {
     private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
     private final JwtAccessDeniedHandler jwtAccessDeniedHandler;
 
+    // Strength 8 instead of the default 10: the test server is a small free VM,
+    // and cost 10 made login/sign-up slow enough for the app to time out.
+    // Hashes saved with cost 10 still verify, since the cost is read from each hash.
+    private static final int BCRYPT_STRENGTH = 8;
+
     @Bean
     public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
+        return new BCryptPasswordEncoder(BCRYPT_STRENGTH);
     }
 
     @Bean

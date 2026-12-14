@@ -28,8 +28,33 @@ class RoomRepository(
     suspend fun updateSettings(code: String, settings: RoomSettingsRequest): Result<RoomResponse> =
         call("Save settings") { api.updateSettings(it, code.normalized(), settings) }
 
+    /** Premade maps the host can pick. */
+    suspend fun getMaps(): Result<List<MapInfo>> =
+        call("Load maps") { api.getMaps(it) }
+
     suspend fun startGame(code: String): Result<Unit> =
         callNoResult("Start game") { api.startGame(it, code.normalized()) }
+
+    /**
+     * Replay: turns the finished room back into a waiting room.
+     * Fine to call after someone else already did; the server then just returns the waiting room.
+     */
+    suspend fun replay(code: String): Result<RoomResponse> =
+        call("Replay") { api.replay(it, code.normalized()) }
+
+    /**
+     * Slides my character. The result also comes to everyone as PLAYER_MOVED,
+     * so the screen draws the move from the stream, not from this response.
+     */
+    suspend fun move(code: String, direction: Direction): Result<Unit> =
+        callNoResult("Move") { api.move(it, code.normalized(), MoveRequest(direction)) }
+
+    /** Pushes movable block [blockId]. Uses one of my 2 block moves; the stream sends BLOCK_MOVED. */
+    suspend fun moveBlock(code: String, blockId: Int, direction: Direction): Result<Unit> =
+        callNoResult("Move block") { api.moveBlock(it, code.normalized(), blockId, MoveRequest(direction)) }
+
+    suspend fun getMyInfo(): Result<MyInfo> =
+        call("Load profile") { api.getMyInfo(it) }
 
     private fun String.normalized() = trim().uppercase()
 
@@ -76,7 +101,15 @@ class RoomRepository(
         "ROOM4092" -> "The game has already started."
         "ROOM4093" -> "Not everyone is ready yet."
         "ROOM4094" -> "Not enough players to start."
+        "ROOM4095" -> "The game is not in progress."
+        "ROOM4096" -> "Wait until the thinking time is over."
+        "ROOM4097" -> "You already moved this round."
+        "ROOM4098" -> "You have no block moves left."
+        "ROOM4099" -> "Can't move that way. Something is right in front."
+        "ROOM40910" -> "The game is still in progress."
+        "ROOM4041" -> "That block doesn't exist."
         "ROOM400" -> "Max players can't be lower than the players in the room."
+        "MAP400" -> "That map doesn't exist."
         "COMMON400" -> "Please check your input."
         else -> "$action failed. (HTTP $httpStatus)"
     }

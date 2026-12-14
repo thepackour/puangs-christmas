@@ -50,9 +50,42 @@ interface RoomApi {
         @Body body: RoomSettingsRequest,
     ): Response<ApiResponse<RoomResponse>>
 
+    @GET("api/maps")
+    suspend fun getMaps(
+        @Header("Authorization") auth: String,
+    ): Response<ApiResponse<List<MapInfo>>>
+
     @POST("api/rooms/{code}/start")
     suspend fun startGame(
         @Header("Authorization") auth: String,
         @Path("code") code: String,
     ): Response<ApiResponse<JsonElement?>>
+
+    /** Replay after a game: the room goes back to the waiting room. */
+    @POST("api/rooms/{code}/replay")
+    suspend fun replay(
+        @Header("Authorization") auth: String,
+        @Path("code") code: String,
+    ): Response<ApiResponse<RoomResponse>>
+
+    @POST("api/rooms/{code}/move")
+    suspend fun move(
+        @Header("Authorization") auth: String,
+        @Path("code") code: String,
+        @Body body: MoveRequest,
+    ): Response<ApiResponse<JsonElement?>>
+
+    @POST("api/rooms/{code}/blocks/{blockId}/move")
+    suspend fun moveBlock(
+        @Header("Authorization") auth: String,
+        @Path("code") code: String,
+        @Path("blockId") blockId: Int,
+        @Body body: MoveRequest,
+    ): Response<ApiResponse<JsonElement?>>
+
+    /** The logged-in user, for "Signed in as" on the main screen. */
+    @GET("api/users/me")
+    suspend fun getMyInfo(
+        @Header("Authorization") auth: String,
+    ): Response<ApiResponse<MyInfo>>
 }

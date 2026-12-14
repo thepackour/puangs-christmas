@@ -12,7 +12,16 @@ import kotlinx.serialization.Serializable
 data class RoomSettingsRequest(
     val maxPlayers: Int? = null,
     val roundTimeSeconds: Int? = null,
+    /** Id from GET /api/maps, e.g. "map-01". */
+    val mapId: String? = null,
 )
+
+/** Which way a slide goes. The names are sent as-is to the server. */
+enum class Direction(val dx: Int, val dy: Int) { UP(0, -1), DOWN(0, 1), LEFT(-1, 0), RIGHT(1, 0) }
+
+/** Body of POST /api/rooms/{code}/move and POST /api/rooms/{code}/blocks/{blockId}/move. */
+@Serializable
+data class MoveRequest(val direction: Direction)
 
 /** Body of PUT /api/rooms/{code}/ready. */
 @Serializable
@@ -22,6 +31,9 @@ data class ReadyRequest(val ready: Boolean)
 data class RoomSettings(
     val maxPlayers: Int = DEFAULT_MAX_PLAYERS,
     val roundTimeSeconds: Int = DEFAULT_ROUND_TIME,
+    val mapId: String? = null,
+    /** English map name to show, null if the room has no premade map. */
+    val mapName: String? = null,
 ) {
     companion object {
         // Same limits as the server (GameRoom.RoomSettings).
@@ -54,4 +66,19 @@ data class RoomPlayer(
     val colorIndex: Int = 0,
     val ready: Boolean = false,
     val host: Boolean = false,
+    /** False while this player's app is disconnected. They stay in the room. */
+    val connected: Boolean = true,
 )
+
+/** A premade map from GET /api/maps. */
+@Serializable
+data class MapInfo(
+    val id: String,
+    val name: String,
+    /** tiles[y][x], 0-255, for the small preview. */
+    val tiles: List<List<Int>> = emptyList(),
+)
+
+/** Result of GET /api/users/me. */
+@Serializable
+data class MyInfo(val userId: Long, val nickname: String)

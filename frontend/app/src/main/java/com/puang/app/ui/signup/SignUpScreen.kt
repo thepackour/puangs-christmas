@@ -1,33 +1,30 @@
 package com.puang.app.ui.signup
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.puang.app.R
 import com.puang.app.ui.theme.AppTheme
+import com.puang.app.ui.theme.DesignButton
+import com.puang.app.ui.theme.DesignPanel
+import com.puang.app.ui.theme.DesignScope
+import com.puang.app.ui.theme.DesignScreen
+import com.puang.app.ui.theme.DesignText
+import com.puang.app.ui.theme.DesignTextField
+import com.puang.app.ui.theme.ErrorRed
+import com.puang.app.ui.theme.FIELD_HEIGHT
+import com.puang.app.ui.theme.FIELD_WIDTH
+import com.puang.app.ui.theme.LANDSCAPE_PREVIEW
+
+/** Layout in mockup pixels. There is no sign-up mockup, so it follows the login one with 4 boxes in a 2×2 grid. */
+private const val LEFT_X = 330f
+private const val RIGHT_X = LEFT_X + FIELD_WIDTH + 46f
+private const val TOP_Y = 260f
+private const val BOTTOM_Y = 450f
 
 /** Stateless sign-up UI. Same pattern as LoginScreen: draws [state], reports actions. */
 @Composable
@@ -41,104 +38,66 @@ fun SignUpScreen(
     onBackToLoginClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+    DesignScreen(
+        background = R.drawable.bg_menu,
+        modifier = modifier,
+        keepAboveKeyboard = BOTTOM_Y + FIELD_HEIGHT,
     ) {
-        Text(text = "Create account", style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.height(32.dp))
+        DesignPanel(x = 270f, y = 90f, w = 1380f, h = 920f)
+        DesignText("Sign Up", x = 270f, y = 120f, w = 1380f, h = 110f, size = 84f)
 
-        SignUpField(
-            value = state.email,
-            onValueChange = onEmailChange,
-            label = "Email",
-            error = state.emailError,
-            keyboardType = KeyboardType.Email,
+        DesignTextField(
+            value = state.email, onValueChange = onEmailChange, placeholder = "Email",
+            x = LEFT_X, y = TOP_Y, keyboardType = KeyboardType.Email, isError = state.emailError != null,
         )
-        SignUpField(
-            value = state.nickname,
-            onValueChange = onNicknameChange,
-            label = "Nickname",
-            error = state.nicknameError,
+        FieldError(state.emailError, LEFT_X, TOP_Y)
+        DesignTextField(
+            value = state.nickname, onValueChange = onNicknameChange, placeholder = "Nickname",
+            x = RIGHT_X, y = TOP_Y, isError = state.nicknameError != null,
         )
-        SignUpField(
-            value = state.password,
-            onValueChange = onPasswordChange,
-            label = "Password",
-            error = state.passwordError,
-            keyboardType = KeyboardType.Password,
-            isPassword = true,
+        FieldError(state.nicknameError, RIGHT_X, TOP_Y)
+        DesignTextField(
+            value = state.password, onValueChange = onPasswordChange, placeholder = "Password",
+            x = LEFT_X, y = BOTTOM_Y, keyboardType = KeyboardType.Password, isPassword = true,
+            isError = state.passwordError != null,
         )
-        SignUpField(
-            value = state.passwordConfirm,
-            onValueChange = onPasswordConfirmChange,
-            label = "Confirm password",
-            error = state.passwordConfirmError,
-            keyboardType = KeyboardType.Password,
-            isPassword = true,
-            imeAction = ImeAction.Done,
-            onDone = { if (state.canSubmit) onSignUpClick() },
+        FieldError(state.passwordError, LEFT_X, BOTTOM_Y)
+        DesignTextField(
+            value = state.passwordConfirm, onValueChange = onPasswordConfirmChange, placeholder = "Confirm password",
+            x = RIGHT_X, y = BOTTOM_Y, keyboardType = KeyboardType.Password, isPassword = true,
+            isError = state.passwordConfirmError != null,
+            imeAction = ImeAction.Done, onDone = { if (state.canSubmit) onSignUpClick() },
         )
+        FieldError(state.passwordConfirmError, RIGHT_X, BOTTOM_Y)
 
         state.errorMessage?.let { message ->
-            Text(
-                text = message,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            DesignText(message, x = 270f, y = 630f, w = 1380f, h = 50f, size = 30f, color = ErrorRed)
         }
 
-        Spacer(Modifier.height(24.dp))
-        Button(
+        DesignButton(
+            R.drawable.btn_sign_up, x = 828f, y = 700f,
+            contentDescription = "Sign up",
             onClick = onSignUpClick,
             enabled = state.canSubmit,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp),
-        ) {
-            if (state.isLoading) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-            } else {
-                Text("Sign up")
-            }
+        )
+        if (state.isLoading) {
+            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.place(1116f, 706f, 50f, 50f))
         }
-        TextButton(onClick = onBackToLoginClick) {
-            Text("Already have an account? Log in")
-        }
+
+        DesignText("Already have an account?", x = 270f, y = 820f, w = 1380f, h = 50f, size = 34f)
+        DesignButton(R.drawable.btn_sign_in, x = 828f, y = 880f, contentDescription = "Sign in", onClick = onBackToLoginClick)
     }
 }
 
+/** A field's problem in small red text right under its box. */
 @Composable
-private fun SignUpField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    label: String,
-    error: String?,
-    keyboardType: KeyboardType = KeyboardType.Text,
-    isPassword: Boolean = false,
-    imeAction: ImeAction = ImeAction.Next,
-    onDone: () -> Unit = {},
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        label = { Text(label) },
-        singleLine = true,
-        isError = error != null,
-        supportingText = { if (error != null) Text(error) },
-        visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction),
-        keyboardActions = KeyboardActions(onDone = { onDone() }),
-        modifier = Modifier.fillMaxWidth(),
-    )
+private fun DesignScope.FieldError(error: String?, x: Float, fieldY: Float) {
+    if (error != null) {
+        DesignText(error, x = x, y = fieldY + FIELD_HEIGHT + 4f, w = FIELD_WIDTH, h = 44f, size = 28f, color = ErrorRed)
+    }
 }
 
-@Preview(showBackground = true, name = "Empty")
+@Preview(name = "Empty", device = LANDSCAPE_PREVIEW)
 @Composable
 private fun SignUpScreenEmptyPreview() {
     AppTheme {
@@ -150,7 +109,7 @@ private fun SignUpScreenEmptyPreview() {
     }
 }
 
-@Preview(showBackground = true, name = "Errors")
+@Preview(name = "Errors", device = LANDSCAPE_PREVIEW)
 @Composable
 private fun SignUpScreenErrorPreview() {
     AppTheme {

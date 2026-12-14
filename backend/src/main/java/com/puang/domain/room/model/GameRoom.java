@@ -1,5 +1,7 @@
 package com.puang.domain.room.model;
 
+import com.puang.domain.map.model.GameMap;
+import java.util.List;
 import lombok.Builder;
 import lombok.Getter;
 
@@ -23,7 +25,11 @@ public class GameRoom {
     private final Board board;
     private final RoundState roundState = new RoundState();
     private RoomStatus status = RoomStatus.WAITING;
+    /** How many players the current game started with. 1 means a solo game. */
+    private int playersAtStart;
     private RoomSettings settings;
+    /** The premade map picked in settings, or null for a blank map (tests, maps missing). */
+    private GameMap gameMap;
 
     @Builder
     public GameRoom(String code, byte[][] map, RoomSettings settings) {
@@ -46,6 +52,11 @@ public class GameRoom {
         roundState.remove(userId);
     }
 
+    /** Members who have not reached the goal yet, in join order. Only they act in a round. */
+    public List<Long> getRacingMemberIds() {
+        return lobby.getMemberIds().stream().filter(id -> !board.isFinished(id)).toList();
+    }
+
     public boolean isFull() {
         return lobby.size() >= settings.maxPlayers();
     }
@@ -54,15 +65,41 @@ public class GameRoom {
         this.settings = settings;
     }
 
-    /** Starts the game: clears ready and resets the round state (round 0, block moves refilled). */
+    /** Loads a premade map and moves every member to that map's spawn point of their slot. */
+    public void changeMap(GameMap gameMap) {
+        this.gameMap = gameMap;
+        this.settings = settings.withMapId(gameMap.id());
+        board.loadMap(gameMap);
+        lobby.getMembers().forEach(m -> board.placeAtSpawn(m.userId(), m.colorIndex()));
+    }
+
+    /** Starts the game: clears ready, arrivals and the round state (round 0, block moves refilled). */
     public void start() {
         status = RoomStatus.PLAYING;
+        playersAtStart = lobby.size();
+        board.clearFinished();
         lobby.clearReady();
         roundState.reset(lobby.getMemberIds());
     }
 
     public void end() {
         status = RoomStatus.ENDED;
+    }
+
+    /**
+     * Turns a finished game back into a waiting room for a replay: reloads the map
+     * (broken walls and moved blocks come back), puts every member on their spawn,
+     * clears ready and the round state. Members, host, slots and settings stay.
+     */
+    public void backToWaiting() {
+        status = RoomStatus.WAITING;
+        if (gameMap != null) {
+            board.loadMap(gameMap);
+        }
+        lobby.getMembers().forEach(m -> board.placeAtSpawn(m.userId(), m.colorIndex()));
+        board.clearFinished();
+        lobby.clearReady();
+        roundState.reset(lobby.getMemberIds());
     }
 
     public enum RoomStatus {
@@ -77,12 +114,18 @@ public class GameRoom {
      *
      * @param maxPlayers       2 to {@link #MAX_PLAYERS_LIMIT} (4, one per map corner)
      * @param roundTimeSeconds time limit of one round in seconds (moves only, the thinking time is extra)
+     * @param mapId            id of the premade map (see MapRepository) or "random" (see MapGenerator), null for a blank map
      */
-    public record RoomSettings(int maxPlayers, int roundTimeSeconds) {
+    public record RoomSettings(int maxPlayers, int roundTimeSeconds, String mapId) {
         public static final int MIN_PLAYERS_LIMIT = 2;
         public static final int MAX_PLAYERS_LIMIT = Lobby.SLOT_COUNT;
         public static final int MIN_ROUND_TIME = 10;
         public static final int MAX_ROUND_TIME = 120;
-        public static final RoomSettings DEFAULT = new RoomSettings(4, 30);
+        /** mapId null: RoomService fills in the default map when it creates the room. */
+        public static final RoomSettings DEFAULT = new RoomSettings(4, 30, null);
+
+        public RoomSettings withMapId(String mapId) {
+            return new RoomSettings(maxPlayers, roundTimeSeconds, mapId);
+        }
     }
 }

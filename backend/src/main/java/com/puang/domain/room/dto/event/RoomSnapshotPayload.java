@@ -25,6 +25,7 @@ import java.util.stream.IntStream;
  * @param hostId        userId of the host
  * @param settings      max players and round time
  * @param round         current round, or null before the game starts
+ * @param ranking       userIds who reached the goal so far, in arrival order (index 0 is 1st place)
  */
 public record RoomSnapshotPayload(
         int[][] map,
@@ -33,7 +34,8 @@ public record RoomSnapshotPayload(
         GameRoom.RoomStatus status,
         Long hostId,
         RoomResponse.SettingsResponse settings,
-        RoundInfo round
+        RoundInfo round,
+        List<Long> ranking
 ) {
 
     /**
@@ -51,8 +53,10 @@ public record RoomSnapshotPayload(
     /**
      * Lobby fields (nickname, colorIndex, ready) are null/0/false for a player
      * that was added by game code without joining through RoomService.
+     * {@code connected} is false while the player's app is disconnected; they are still in the room.
      */
-    public record PlayerState(Long userId, int x, int y, String nickname, int colorIndex, boolean ready) {}
+    public record PlayerState(Long userId, int x, int y, String nickname, int colorIndex, boolean ready,
+                              boolean connected) {}
 
     public record BlockState(int id, int x, int y) {}
 
@@ -65,11 +69,11 @@ public record RoomSnapshotPayload(
         for (RoomMember m : lobby.getMembers()) {
             RoomPlayer p = board.getPlayer(m.userId());
             players.add(new PlayerState(m.userId(), p != null ? p.x() : 0, p != null ? p.y() : 0,
-                    m.nickname(), m.colorIndex(), m.ready()));
+                    m.nickname(), m.colorIndex(), m.ready(), m.connected()));
         }
         board.getPlayers().values().stream()
                 .filter(p -> !lobby.isMember(p.userId()))
-                .forEach(p -> players.add(new PlayerState(p.userId(), p.x(), p.y(), null, 0, false)));
+                .forEach(p -> players.add(new PlayerState(p.userId(), p.x(), p.y(), null, 0, false, true)));
 
         List<MovableBlock> blocks = board.getMovableBlocks();
         List<BlockState> movableBlocks = IntStream.range(0, blocks.size())
@@ -77,8 +81,8 @@ public record RoomSnapshotPayload(
                 .toList();
 
         return new RoomSnapshotPayload(RoomResponse.toUnsigned(board.getMap()), players, movableBlocks,
-                room.getStatus(), lobby.getHostId(), RoomResponse.SettingsResponse.from(room.getSettings()),
-                roundInfo(room));
+                room.getStatus(), lobby.getHostId(), RoomResponse.SettingsResponse.from(room),
+                roundInfo(room), List.copyOf(board.getFinishOrder()));
     }
 
     private static RoundInfo roundInfo(GameRoom room) {
@@ -86,7 +90,7 @@ public record RoomSnapshotPayload(
         if (room.getStatus() != GameRoom.RoomStatus.PLAYING || round.getNumber() == 0) {
             return null;
         }
-        List<Long> memberIds = room.getLobby().getMemberIds();
+        List<Long> memberIds = room.getRacingMemberIds();
         Map<Long, Integer> left = new LinkedHashMap<>();
         memberIds.forEach(id -> left.put(id, round.getBlockMovesLeft(id)));
         List<Long> acted = memberIds.stream().filter(round::hasActed).toList();

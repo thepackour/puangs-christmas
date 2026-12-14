@@ -1,6 +1,10 @@
 package com.puang.domain.room.service;
 
 
+import com.puang.domain.map.exception.MapErrorCode;
+import com.puang.domain.map.model.GameMap;
+import com.puang.domain.map.repository.MapRepository;
+import com.puang.domain.map.service.MapGenerator;
 import com.puang.domain.room.dto.CreateRoomResponse;
 import com.puang.domain.room.dto.RoomResponse;
 import com.puang.domain.room.dto.RoomSettingsRequest;
@@ -9,6 +13,7 @@ import com.puang.domain.room.dto.event.PlayerJoinedPayload;
 import com.puang.domain.room.dto.event.PlayerLeftPayload;
 import com.puang.domain.room.dto.event.PlayerReadyPayload;
 import com.puang.domain.room.dto.event.Position;
+import com.puang.domain.room.dto.event.RoomResetPayload;
 import com.puang.domain.room.dto.event.RoomSettingsChangedPayload;
 import com.puang.domain.room.dto.event.RoomSnapshotPayload;
 import com.puang.domain.room.exception.RoomErrorCode;
@@ -48,6 +53,8 @@ public class RoomService {
     private final UserRepository userRepository;
     private final SseHub sseHub;
     private final RoundService roundService;
+    private final MapRepository mapRepository;
+    private final MapGenerator mapGenerator;
     private final SecureRandom random = new SecureRandom();
 
     /**
@@ -85,12 +92,18 @@ public class RoomService {
 
     /**
      * Creates a room with the given settings and puts the creator in it as the host.
-     * TODO: load a premade map instead of a blank one.
+     * Without a mapId the room starts with the default map (the first premade map).
      */
     public RoomResponse createRoom(Long userId, RoomSettingsRequest request) {
         RoomSettings settings = (request != null) ? request.applyTo(RoomSettings.DEFAULT) : RoomSettings.DEFAULT;
+        GameMap gameMap = (settings.mapId() != null)
+                ? findMap(settings.mapId())
+                : mapRepository.findDefault().orElse(null);
         GameRoom room = saveNewRoom(new byte[Board.SIZE][Board.SIZE], settings);
         synchronized (room) {
+            if (gameMap != null) {
+                room.changeMap(gameMap);
+            }
             room.join(userId, findNickname(userId));
             return RoomResponse.from(room);
         }
@@ -169,9 +182,17 @@ public class RoomService {
             if (settings.maxPlayers() < room.getLobby().size()) {
                 throw new ProjectException(RoomErrorCode.MAX_PLAYERS_BELOW_CURRENT);
             }
+            // Look the map up before changing anything, so a bad mapId leaves the room as it was.
+            GameMap newMap = (request.mapId() != null && !request.mapId().equals(room.getSettings().mapId()))
+                    ? findMap(request.mapId())
+                    : null;
             room.changeSettings(settings);
-            send(room, GameEventType.ROOM_SETTINGS_CHANGED,
-                    new RoomSettingsChangedPayload(settings.maxPlayers(), settings.roundTimeSeconds()));
+            if (newMap != null) {
+                room.changeMap(newMap);
+            }
+            String mapName = room.getGameMap() != null ? room.getGameMap().name() : null;
+            send(room, GameEventType.ROOM_SETTINGS_CHANGED, new RoomSettingsChangedPayload(
+                    settings.maxPlayers(), settings.roundTimeSeconds(), settings.mapId(), mapName));
             return RoomResponse.from(room);
         }
     }
@@ -192,9 +213,44 @@ public class RoomService {
             if (!lobby.allGuestsReady()) {
                 throw new ProjectException(RoomErrorCode.PLAYERS_NOT_READY);
             }
+            if (isRandomMap(room)) {
+                room.changeMap(newRandomMap());
+            }
             room.start();
             send(room, GameEventType.GAME_STARTED, new GameStartedPayload(RoomSnapshotPayload.from(room)));
             roundService.startFirstRound(room);
+        }
+    }
+
+    /**
+     * Replay: takes a finished room back to the waiting room. Any member can do it.
+     * The first call resets the room (map, positions, blocks, rounds, ready) and sends ROOM_RESET;
+     * later calls find the room already waiting and just return it.
+     * Players who have not pressed Replay yet stay on their result screen and are not ready,
+     * so the host can't start the next game without them (they can still leave).
+     */
+    public RoomResponse replay(String code, Long userId) {
+        GameRoom room = getRoom(code);
+        synchronized (room) {
+            if (!room.getLobby().isMember(userId)) {
+                throw new ProjectException(RoomErrorCode.NOT_ROOM_MEMBER);
+            }
+            switch (room.getStatus()) {
+                case PLAYING -> throw new ProjectException(RoomErrorCode.GAME_NOT_ENDED);
+                case ENDED -> {
+                    roundService.cancelTimer(room.getCode());
+                    room.backToWaiting();
+                    if (isRandomMap(room)) {
+                        // Hide the last game's map again; the next start makes a new one.
+                        room.changeMap(MapGenerator.placeholder());
+                    }
+                    send(room, GameEventType.ROOM_RESET, new RoomResetPayload(RoomSnapshotPayload.from(room)));
+                }
+                case WAITING -> {
+                    // Someone else already pressed Replay.
+                }
+            }
+            return RoomResponse.from(room);
         }
     }
 
@@ -242,6 +298,30 @@ public class RoomService {
 
     private void send(GameRoom room, GameEventType type, Object payload) {
         sseHub.sendToRoom(GameEvent.of(type, room.getCode(), room.getRoundState().getNumber(), payload));
+    }
+
+    /** A premade map, or the "Random" placeholder (the real random map is made at game start). */
+    private GameMap findMap(String mapId) {
+        if (MapGenerator.RANDOM_ID.equals(mapId)) {
+            return MapGenerator.placeholder();
+        }
+        return mapRepository.findById(mapId)
+                .orElseThrow(() -> new ProjectException(MapErrorCode.MAP_NOT_FOUND));
+    }
+
+    private boolean isRandomMap(GameRoom room) {
+        return MapGenerator.RANDOM_ID.equals(room.getSettings().mapId());
+    }
+
+    /**
+     * A new random map. If no fair one was found, the default premade map is used under the
+     * "Random" id, so the room keeps "Random" picked for the next game.
+     */
+    private GameMap newRandomMap() {
+        return mapGenerator.generate()
+                .or(() -> mapRepository.findDefault().map(m -> new GameMap(MapGenerator.RANDOM_ID,
+                        MapGenerator.RANDOM_NAME, m.tiles(), m.goal(), m.spawns(), m.movableBlocks())))
+                .orElseGet(MapGenerator::placeholder);
     }
 
     private String findNickname(Long userId) {

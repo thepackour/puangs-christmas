@@ -1,5 +1,6 @@
 package com.puang.app.ui.room
 
+import com.puang.app.data.MapInfo
 import com.puang.app.data.RoomPlayer
 import com.puang.app.data.RoomSettings
 import com.puang.app.data.realtime.GameEvent
@@ -20,7 +21,8 @@ data class WaitingRoomUiState(
     val connection: ConnectionStatus = ConnectionStatus.Connecting,
     val loading: RoomAction? = null,
     val errorMessage: String? = null,
-    val showSettingsDialog: Boolean = false,
+    /** Premade maps the host can switch between; empty until loaded. */
+    val maps: List<MapInfo> = emptyList(),
     /** Navigation results: the screen leaves when one of these is set. */
     val leftRoom: Boolean = false,
     val gameStarted: Boolean = false,
@@ -33,6 +35,13 @@ data class WaitingRoomUiState(
     val everyoneReady: Boolean get() = guests.all { it.ready }
     val canStart: Boolean get() = isHost && everyoneReady && loading == null
     val emptySlots: Int get() = (settings.maxPlayers - players.size).coerceAtLeast(0)
+    val currentMap: MapInfo? get() = maps.firstOrNull { it.id == settings.mapId }
+
+    /** The host changes settings with the arrows, one request at a time. */
+    val canEditSettings: Boolean get() = isHost && loading == null
+
+    /** Max players can't go below the number of players already in the room. */
+    val lowestMaxPlayers: Int get() = maxOf(RoomSettings.MIN_PLAYERS, players.size)
 
     /** Applies one stream event. Events that only matter in game are ignored here. */
     fun reduce(event: GameEvent): WaitingRoomUiState = when (val p = event.payload) {
@@ -42,7 +51,10 @@ data class WaitingRoomUiState(
                 hostId = s.hostId,
                 settings = s.settings,
                 players = s.players.map {
-                    RoomPlayer(it.userId, it.nickname, it.colorIndex, it.ready, host = it.userId == s.hostId)
+                    RoomPlayer(
+                        it.userId, it.nickname, it.colorIndex, it.ready,
+                        host = it.userId == s.hostId, connected = it.connected,
+                    )
                 },
                 gameStarted = gameStarted || s.status == "PLAYING",
             )
@@ -67,6 +79,9 @@ data class WaitingRoomUiState(
         }
 
         is GameEvent.Payload.Ready -> withReady(p.data.userId, p.data.ready)
+        is GameEvent.Payload.Connection -> copy(
+            players = players.map { if (it.userId == p.data.userId) it.copy(connected = p.data.connected) else it },
+        )
         is GameEvent.Payload.SettingsChanged -> copy(settings = p.data)
         is GameEvent.Payload.Started -> copy(gameStarted = true)
         else -> this

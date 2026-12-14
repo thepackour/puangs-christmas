@@ -3,8 +3,14 @@ package com.puang.domain.room.dto.event;
 import java.util.List;
 
 /**
- * Payload of GAME_ENDED.
- * The first player whose move reaches the server and ends on a goal wins, so this holds one id.
- * Kept as a list so a shared win or "no winner" can be added later without changing the app model.
+ * Payload of GAME_ENDED, sent once every player still in the room has reached the goal.
+ *
+ * @param winnerIds the 1st place, as a one-element list (kept for older apps)
+ * @param ranking   userIds in the order they reached the goal; index 0 is 1st place
  */
-public record GameEndedPayload(List<Long> winnerIds) {}
+public record GameEndedPayload(List<Long> winnerIds, List<Long> ranking) {
+
+    public static GameEndedPayload of(List<Long> ranking) {
+        return new GameEndedPayload(ranking.isEmpty() ? List.of() : List.of(ranking.get(0)), List.copyOf(ranking));
+    }
+}
